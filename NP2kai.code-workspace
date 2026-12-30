@@ -16,15 +16,9 @@
 		"version": "2.0.0",
 		"tasks": [
 			{
-				"label": "Build: wxWidgets Port",
-				"type": "shell",
-				"command": "cmake -S . -B build_wx -DBUILD_WX=ON && cmake --build build_wx -j$(nproc)",
-				"group": "build"
-			},
-			{
 				"label": "Build: SDL Port",
 				"type": "shell",
-				"command": "cmake -S . -B build_sdl -DBUILD_SDL2=ON && cmake --build build_sdl -j$(nproc)",
+				"command": "cmake -S . -B build_sdl -DBUILD_SDL=ON -DUSE_SDL=3 && cmake --build build_sdl -j$(nproc)",
 				"group": "build"
 			},
 			{
@@ -36,19 +30,13 @@
 			{
 				"label": "Build: libretro Port",
 				"type": "shell",
-				"command": "cd sdl && make -j$(nproc)",
-				"group": "build"
-			},
-			{
-				"label": "Debug Build: wxWidgets Port",
-				"type": "shell",
-				"command": "cmake -S . -B build_wx -DCMAKE_BUILD_TYPE=Debug -DBUILD_WX=ON && cmake --build build_wx -j$(nproc)",
+				"command": "cd platform/sdl && make -j$(nproc)",
 				"group": "build"
 			},
 			{
 				"label": "Debug Build: SDL Port",
 				"type": "shell",
-				"command": "cmake -S . -B build_sdl -DCMAKE_BUILD_TYPE=Debug -DBUILD_SDL2=ON && cmake --build build_sdl -j$(nproc)",
+				"command": "cmake -S . -B build_sdl -DCMAKE_BUILD_TYPE=Debug -DBUILD_SDL=ON -DUSE_SDL=3 && cmake --build build_sdl -j$(nproc)",
 				"group": "build"
 			},
 			{
@@ -60,7 +48,7 @@
 			{
 				"label": "Debug Build: libretro Port",
 				"type": "shell",
-				"command": "cd sdl && make -j$(nproc) DEBUG=1",
+				"command": "cd platform/sdl && make -j$(nproc) DEBUG=1",
 				"group": "build"
 			}
 		]
@@ -68,26 +56,6 @@
 	"launch": {
 		"version": "0.2.0",
 		"configurations": [
-			{
-				"name": "Debug: wxWidgets Port",
-				"type": "cppdbg",
-				"request": "launch",
-				"program": "${workspaceFolder}/build_wx/wxnp21kai",
-				"args": [],
-				"stopAtEntry": false,
-				"cwd": "${workspaceFolder}",
-				"environment": [],
-				"externalConsole": false,
-				"MIMode": "gdb",
-				"setupCommands": [
-					{
-						"description": "Enable pretty-printing for gdb",
-						"text": "-enable-pretty-printing",
-						"ignoreFailures": true
-					}
-				],
-				"preLaunchTask": "Debug Build: wxWidgets Port"
-			},
 			{
 				"name": "Debug: SDL Port",
 				"type": "cppdbg",
@@ -129,7 +97,7 @@
 				"program": "retroarch",
 				"args": [
 					"-L",
-					"${workspaceFolder}/sdl/np21kai_libretro.so"
+					"${workspaceFolder}/platform/sdl/np21kai_libretro.so"
 				],
 				"stopAtEntry": false,
 				"cwd": "${workspaceFolder}",

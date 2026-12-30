@@ -7,7 +7,7 @@
    rejects sizes that would cause integer overflow in (size + 16). */
 
 /* Include the header that declares the memory init function */
-#include "i286c/i286c.h"
+#include "cpu/i286c/i286c.h"
 
 START_TEST(test_memory_allocation_overflow_guard)
 {

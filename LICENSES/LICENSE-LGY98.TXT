@@ -1,7 +1,7 @@
 --------------------------------------
-/network/lgy98.c
-/network/lgy98.h
-/network/lgy98dev.h
+/src/devices/network/lgy98.c
+/src/devices/network/lgy98.h
+/src/devices/network/lgy98dev.h
 
 QEMU NE2000 emulation
 

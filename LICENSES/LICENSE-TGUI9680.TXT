@@ -1,8 +1,8 @@
 --------------------------------------
-/wab/tgui9680.c
-/wab/tgui9680.h
-/wab/tgui9680_extern.h
-/wab/tgui9680_wrapper.h
+/src/video/wab/tgui9680.c
+/src/video/wab/tgui9680.h
+/src/video/wab/tgui9680_extern.h
+/src/video/wab/tgui9680_wrapper.h
 
 プリプロセッサ 
 SUPPORT_TRIDENT_TGUI

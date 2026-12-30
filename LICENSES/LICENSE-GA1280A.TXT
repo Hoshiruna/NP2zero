@@ -1,7 +1,7 @@
 --------------------------------------
-/wab/ga1280a.cpp
-/wab/ga1280adef.h
-/wab/ga1280a.h
+/src/video/wab/ga1280a.cpp
+/src/video/wab/ga1280adef.h
+/src/video/wab/ga1280a.h
 
 プリプロセッサ 
 SUPPORT_WAB_GA1280A

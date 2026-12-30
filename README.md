@@ -7,34 +7,20 @@ NP2kai is a PC-9801 series emulator<br>
 
 [![BuyMeACoffee](https://img.shields.io/badge/-Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/azo234)
 
+## Source layout
+
+The emulator lives in [src/](src/). Start with [pccore.c](src/core/pccore.c)
+for machine initialization or [src/cpu/](src/cpu/) for the CPU implementations.
+
+- [platform/windows/](platform/windows/) contains the Win32 frontend and Visual Studio projects.
+- [platform/sdl/](platform/sdl/) contains the SDL frontend and libretro port.
+- [platform/embed/](platform/embed/) provides menu and display code.
+- [platform/android/](platform/android/) contains the Android NDK makefiles.
+
+Build from the repository root with CMake. For libretro, run Make from
+[`platform/sdl/`](platform/sdl/). See [third_party/](third_party/) for optional dependencies.
+
 ## Build and Install
-
-### wxWidgets port (alpha, walk-through)
-
-- Ubuntu
-
-``` bash
-$ sudo apt install build-essential cmake libsdl3-dev libsdl3-ttf-dev libtomlplusplus-dev libcdio-dev libusb-1.0-0-dev
-
-$ cd ~
-$ git clone --recurse-submodules https://github.com/wxWidgets/wxWidgets.git
-$ cd wxWidgets
-$ mkdir buildgtk
-$ cd buildgtk
-$ ../configure --with-gtk
-$ make -j4
-$ sudo make install
-
-$ cd ~
-$ git clone https://github.com/AZO234/NP2kai.git
-$ cd NP2kai
-$ cmake -S . -B build_wx -DBUILD_WX=ON -DUSE_NETWORK=ON && cmake --build build_wx -j4
-$ cd build_wx
-$ ./wxnp21kai
-```
-
-- Windows, macOS (Coming soon)
-
 
 ### libretro core
 
@@ -52,7 +38,7 @@ $ pacman -S make git mingw64/mingw-w64-x86_64-toolchain
 #### Build
 1. Change directory to sdl.
 ``` bash
-$ cd NP2kai/sdl
+$ cd NP2kai/platform/sdl
 ```
 2. Make.
 ``` bash
@@ -232,90 +218,6 @@ sdlnp21kai
 - NP2 menu is shown with F11 or the middle mouse button, in order to swap FDD/HDD diskimages.
 </div></details>
 
-
-### X with GTK2 and SDL
-
-
-#### Arch Linux
-
-For the [latest release](https://github.com/AZO234/NP2kai/releases), a package can be found in the [AUR](https://aur.archlinux.org/packages/np2kai-git)
-
-Fonts are **NOT** included in the AUR package.
-
-*temporary*<br>
-It seems that xnp2kai's dialog is slow on Ubuntu GNOME.<br>
-(Maybe it's a GTK issue, there's no problem on Ubuntu MATE.)<br>
-This issue is can be avoided with the following command when running xnp21kai:
-```
-dbus-launch --exit-with-session xnp21kai
-```
-
-<details><summary>
-X with GTK2 and SDL
-</summary><div>
-
-#### Install tools
-1. Install the following packages:
-
-- Debian/Ubuntu/Linux Mint
-```
-sudo apt install git cmake ninja-build nasm build-essential libx11-dev libglib2.0-dev libgtk2.0-dev libsdl2-dev libsdl2-mixer-dev libsdl2-ttf-dev libsdl1.2-dev libsdl-mixer1.2-dev libsdl-ttf2.0-dev  libusb-1.0-0-dev libfreetype-dev libfontconfig1-dev libssl-dev
-```
-
-- Fedora
-```
-sudo dnf group install "development-tools"
-sudo dnf install gcc-c++ cmake ninja-build nasm /usr/lib64/libusb.so SDL-devel SDL_mixer-devel SDL_ttf-devel SDL2-devel SDL2_mixer-devel SDL2_ttf-devel gtk2-devel libX11-devel fontconfig-devel freetype-devel
-```
-
-#### Build
-1. Change directory to NP2kai.
-```
-cd NP2kai
-```
-2. Create the build directory, and step into it.
-```
-mkdir build
-cd build
-```
-3. Generate the makefile.
-```
-cmake .. -D BUILD_X=ON
-```
-4. Make.
-```
-make -j
-```
-
-- CMake options of X port (*=default)
-
-|name|value|work|output|
-|:---:|:---:|:---:|:---:|
-|BUILD_X|ON(*)|Build X port||
-|USE_SDL2|ON*|Build with SDL2|xnp21kai|
-|USE_SDL2|OFF|Build with SDL|xnp21kai_sdl1|
-|USE_SDL_MIXER|ON*|Build with SDL_mixer or SDL2_mixer||
-|USE_SDL_TTF|ON*|Build with SDL_ttf or SDL2_ttf||
-|BUILD_I286|ON|Build i286|xnp2kai|
-|BUILD_I286|OFF*|Build IA-32|xnp21kai|
-|BUILD_HAXM|ON|Build IA-32 HAXM|xnp21kai_HAXM|
-
-  - BUILD_X=ON default on UNIX
-
-#### Install binary
-1. Install to `/usr/local/bin/`
-```
-sudo make install
-```
-2. Move/copy the BIOS files to `~/.config/xnp21kai`
-3. Run xnp21kai
-```
-xnp21kai
-```
-
-- NP2 menu is shown with F11 or the middle mouse button, in order to swap FDD/HDD diskimages.
-</div></details>
-
 ### Emscripten
 
 <details><summary>
@@ -467,7 +369,7 @@ Configure file (np2kai.cfg) is made in 'np2kai' BIOS directory.<br>
 
 To get BIOS files, you need actual PC-98 machine.<br>
 Start MS-DOS on the actual PC-98 and execute the GETBIOS command<br>
-(included in the np2tool/np2tool.zip floppy image)<br>
+(included in the tools/np2tool/np2tool.zip floppy image)<br>
 to create BIOS files.<br>
 
 Rhythm sound files are dumped from PC-98 machine with FM sound gen.<br>
@@ -695,60 +597,6 @@ US101 keyboard
 |_ _||can't push|implemented|
 </div></details>
 
-## Keyboard mapping (X11)
-
-<details><summary>
-Common
-</summary><div>
-
-|PC-98key|key|problem|menu|
-|:---:|:---:|:---:|:---:|
-|STOP|Pause|||
-|COPY||can't push||
-|v.f1||can't push||
-|v.f2||can't push||
-|v.f3||can't push||
-|v.f4||can't push||
-|v.f5||can't push||
-|Kana||can't push||
-|GRPH|RCtrl|||
-|NFER|LAlt|||
-|XFER|RAlt|||
-|HOME/CLR|Home|||
-|HELP|End|||
-|KP=|KP=|can't push||
-</div></details>
-
-<details><summary>
-JP106 keyboard(default)
-</summary><div>
-
-All keys are used, OK.
-</div></details>
-
-<details><summary>
-US101 keyboard
-</summary><div>
-
-|PC-98key|key|info|menu|
-|:---:|:---:|:---:|:---:|
-|2 "|2 @|||
-|6 &|6 ^|||
-|7 '|7 &|||
-|8 (|8 *|||
-|9 )|9 (|||
-|0<br>|0 )|||
-|- =|- _|||
-|^ ~|= +|||
-|￥ \|\\ \|||
-|@ `|[ {|||
-|[ {|] }|||
-|; +|; :|||
-|: *|' "|||
-|] }|` ~|||
-|_ _||can't push|implemented|
-</div></details>
-
 <details><summary>
 Setting to RetroPie
 </summary><div>
@@ -891,23 +739,6 @@ Only FAT is supported, NTFS does not correspond.<br>
 
 DiskExplorer<br>
 https://hp.vector.co.jp/authors/VA013937/editdisk/index.html<br>
-</div></details>
-
-<details><summary>
-To use libnvl.so functions (X11)
-</summary><div>
-
-http://euee.web.fc2.com/tool/nvl/np2kainvl.html<br>
-Locate libnvl.so to /usr/local/lib/.<br>
-Then we can use follow types HDD image files.<br>
-
-- vmdk
-- dsk
-- vmdx
-- vdi
-- qcow
-- qcow2
-- hdd
 </div></details>
 
 <details><summary>
@@ -1178,84 +1009,6 @@ Next boot computer, you command from 4.
 You can write to .profile, but Timidity daemon spend a bit CPU performance.
 </div></details>
 
-</div></details>
-
-#### MIDI sound (X11)
-
-<details><summary>
-Common
-</summary><div>
-
-NP2kai's MIDI setting is in 'Device' -&gt; 'MIDI option...'.
-
-Set device file to 'Device'\'s 'MIDI-OUT'. (ex. /dev/snd/midiC0D0)<br>
-And set 'Assign''s 'MIDI-OUT' to 'MIDI-OUT device'.
-</div></details>
-
-<details><summary>
-External MIDI
-</summary><div>
-
-NP2kai can use an external MIDI sound generator with UM-1(USB-MIDI interface).<br>
-
-1. Connect UM-1 to USB
-2. Check you can see 'midiC4D0' by 'ls /dev/snd' command
-3. Open xnp2kai and set MIDI device.
-
-I tried with Touhou 2 (set MIDI option), I could listen MIDI sound.
-</div></details>
-
-<details><summary>
-Timidity++ (software MIDI synthesizer)
-</summary><div>
-
-NP2kai can software synthesizer Timidity++ as Virtual MIDI.<br>
-To using, necessaly setup Virtual MIDI Port module too.
-
-1. Install Timidity++ and fluid-soundfont
-```
-sudo apt install timidity timidity-interfaces-extra fluid-soundfont-gm fluid-soundfont-gs
-```
-2. Edit timidity.cfg
-```
-sudo nano /etc/timidity/timidity.cfg
-```
-```
-#source /etc/timidity/freepats.cfg<br>
-source /etc/timidity/fluidr3_gm.cfg
-```
-3. Restart timidity
-```
-sudo service timidity restart
-```
-4. Run timidity daemon output to ALSA.
-```
-timidity -iA -B2,8 -Os &
-```
-You will see like ALSAed Timidity port 128:0 to 128:3.<br>
-```
-aconnect -o
-```
-5. Add virtual MIDI port module.
-```
-sudo modprobe snd-virmidi
-```
-(If you want to use snd-virmidi permanently, see [detail info](https://wiki.archlinux.org/index.php/Timidity%2B%2B).)
-```
-aconnect -o
-```
-You can see like VirMIDI 0-0 to 0-3 at 16:0 to 19:0.<br>
-6. You can also see VirMIDI 0-0 to 0-3 as midiC0D0 to midiC0D3.<br>
-```
-ls /dev/snd
-```
-7. Connect VirMIDI 0-0 and ALSAed Timidity port 0.
-```
-aconnect 16:0 128:0
-```
-8. Finally set '/dev/snd/midiC0D0' to xnp2kai.
-
-Next boot computer, you command from 4.
 </div></details>
 
 ## Release
@@ -1550,9 +1303,6 @@ Next boot computer, you command from 4.
 
 ### libretro
   - font.bmp
-
-### Linux
-  - GTK3 ?
 
 ### Windows
   - local UTF-8 to Wide conversion

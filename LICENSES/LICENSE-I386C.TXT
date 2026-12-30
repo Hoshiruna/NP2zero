@@ -1,12 +1,12 @@
 /i386c以下に適用。ただし、以下を除く
-/i386c/ia32/instructions/fpu
-/i386c/ia32/instructions/mmx
-/i386c/ia32/instructions/sse
-/i386c/ia32/instructions/sse2
-/i386c/ia32/instructions/sse3
-/i386c/ia32/instructions/ssse3
-/i386c/ia32/instructions/sse4
-/i386c/ia32/instructions/sse4a
+/src/cpu/i386c/ia32/instructions/fpu
+/src/cpu/i386c/ia32/instructions/mmx
+/src/cpu/i386c/ia32/instructions/sse
+/src/cpu/i386c/ia32/instructions/sse2
+/src/cpu/i386c/ia32/instructions/sse3
+/src/cpu/i386c/ia32/instructions/ssse3
+/src/cpu/i386c/ia32/instructions/sse4
+/src/cpu/i386c/ia32/instructions/sse4a
 
 Copyright (c) 2003 NONAKA Kimihiro
 All rights reserved.

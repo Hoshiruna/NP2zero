@@ -1,9 +1,9 @@
 
 --------------------------------------
-/i386c/ia32/instructions/fpu/fp.h
-/i386c/ia32/instructions/fpu/fpdummy.c
-/i386c/ia32/instructions/fpu/fpemul.c
-/i386c/ia32/instructions/fpu/fpumem.h
+/src/cpu/i386c/ia32/instructions/fpu/fp.h
+/src/cpu/i386c/ia32/instructions/fpu/fpdummy.c
+/src/cpu/i386c/ia32/instructions/fpu/fpemul.c
+/src/cpu/i386c/ia32/instructions/fpu/fpumem.h
 
 Copyright (c) 2003 NONAKA Kimihiro
 All rights reserved.
@@ -29,8 +29,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------
-/i386c/ia32/instructions/fpu/fpemul_softfloat.c
-/i386c/ia32/instructions/fpu/fpemul_softfloat3.c
+/src/cpu/i386c/ia32/instructions/fpu/fpemul_softfloat.c
+/src/cpu/i386c/ia32/instructions/fpu/fpemul_softfloat3.cpp
 
 Copyright (c) 2012 NONAKA Kimihiro
 Copyright (c) 2018-2025 SimK

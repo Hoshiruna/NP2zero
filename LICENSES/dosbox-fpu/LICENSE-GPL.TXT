@@ -1,6 +1,6 @@
 --------------------------------------
-/i386c/ia32/instructions/fpu/fpemul_dosbox.c
-/i386c/ia32/instructions/fpu/fpemul_dosbox2.c
+/src/cpu/i386c/ia32/instructions/fpu/fpemul_dosbox.c
+/src/cpu/i386c/ia32/instructions/fpu/fpemul_dosbox2.c
 
 プリプロセッサ 
 SUPPORT_FPU_DOSBOX
