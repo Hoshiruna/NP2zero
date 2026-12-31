@@ -1,0 +1,43 @@
+<Project>
+  <!-- External hosts (including the cross-platform CMake publish target) are supplied by path. -->
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and '$(NP2HostPath)' == ''">
+    <NP2BuildHost>true</NP2BuildHost>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- A native-only edit can change the DLLs collected below without touching any C# file. -->
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <NP2CoreDir>$(MSBuildProjectDirectory)\..\sdl\windows</NP2CoreDir>
+    <NP2NativeDir>$(NP2CoreDir)\bin\x64\$(Configuration)</NP2NativeDir>
+    <NP2Packages>$(NP2CoreDir)\obj\vcpkg_installed\x64-windows</NP2Packages>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(NP2BuildHost)' == 'true'">
+    <!-- A native DLL is a build dependency, not a managed assembly reference. -->
+    <ProjectReference Include="..\sdl\windows\NP2.Core.vcxproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true"
+                      Private="false" SetPlatform="Platform=x64" />
+  </ItemGroup>
+
+  <!-- Evaluate these globs after the first native build. vcpkg stages transitive DLLs beside the host. -->
+  <Target Name="CollectNP2Runtime" AfterTargets="ResolveProjectReferences"
+          BeforeTargets="GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems"
+          Condition="'$(NP2BuildHost)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(NP2NativeDir)\np2_host.dll')"
+           Text="Missing $(NP2NativeDir)\np2_host.dll. Build NP2.Core in Visual Studio for $(Configuration)|x64." />
+    <ItemGroup>
+      <_NP2Runtime Include="$(NP2NativeDir)\*.dll;$(NP2NativeDir)\np2_host.pdb" />
+      <_NP2SDL Include="$(NP2NativeDir)\SDL3*.dll" />
+      <_NP2License Include="$(NP2Packages)\share\**\copyright" />
+      <_NP2Runtime>
+        <TargetPath>%(_NP2Runtime.Filename)%(_NP2Runtime.Extension)</TargetPath>
+      </_NP2Runtime>
+      <_NP2License>
+        <TargetPath>LICENSES\vcpkg\%(_NP2License.RecursiveDir)copyright</TargetPath>
+      </_NP2License>
+      <ContentWithTargetPath Include="@(_NP2Runtime);@(_NP2License)"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="'@(_NP2SDL)' == ''"
+           Text="vcpkg did not deploy the SDL3 runtime to $(NP2NativeDir). Check the NP2.Core build output." />
+  </Target>
+</Project>

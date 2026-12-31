@@ -30,7 +30,7 @@
 #include <math.h>
 #include <float.h>
 
-#if defined(_WIN32) && !defined(__LIBRETRO__)
+#if defined(_WIN32)
 #if defined(_MSC_VER) && _MSC_VER < 1800
 #define isnan _isnan
 #endif

@@ -28,17 +28,7 @@
 
 #if defined(NP2_WIN)
 #elif defined(USE_SDL)
-#if USE_SDL >= 3
 #include <SDL3/SDL.h>
-#elif USE_SDL == 2
-#include <SDL2/SDL.h>
-#elif USE_SDL == 1
-#include <SDL/SDL.h>
-#else
-#error USE_SDL must be 3, 2, 1
-#endif
-#elif defined(__LIBRETRO__)
-#include <libretro.h>
 #else
 #error NP2 must be define target
 #endif
@@ -292,7 +282,7 @@ typedef bool BOOL;
 #if defined(__cpluscplus)
 #define THISCALL   __thiscall
 #endif
-#elif defined(__GNUC__) && defined(__i386__) && !defined(__ANDROID__) && !defined(EMSCRIPTEN)
+#elif defined(__GNUC__) && defined(__i386__) && !defined(__ANDROID__)
 #define CDECL      __attribute__ ((cdecl))
 #define STDCALL    __attribute__ ((stdcall))
 #define FASTCALL   __attribute__ ((fastcall))

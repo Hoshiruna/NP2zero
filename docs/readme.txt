@@ -1,5 +1,5 @@
 コンパイルに必要なもの
-VST3_SDK（platform/windows/compiler.hから#define SUPPORT_VSTiを消せば省略可）
+VST3_SDK（platform/win32/compiler.hから#define SUPPORT_VSTiを消せば省略可）
 WinDDK（実CDドライブSUPPORT_PHYSICAL_CDDRV使用の際にコンパイル失敗する場合）
 NASM
 YASM（x64ビルドに必須）

@@ -524,7 +524,7 @@ static void FPU_FBST(UINT32 addr)
 	fpu_memorywrite_b(addr+9,p);
 }
 
-#if defined(_WIN32) && !defined(__LIBRETRO__)
+#if defined(_WIN32)
 #define isinf(x) (!(_finite(x) || _isnan(x)))
 #else
 #define isinf(x) (!(_finite(x) || isnan(x)))

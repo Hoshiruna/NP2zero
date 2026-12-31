@@ -19,7 +19,6 @@ typedef struct {
 	UINT32	clockbase;
 	UINT32	minclock;
 	UINT32	lastclock;
-	UINT	writecount;
 } SOUNDCFG;
 
 
@@ -38,8 +37,6 @@ void sound_streamregist(void *hdl, SOUNDCB cbfn);
 
 void sound_sync(void);
 
-const SINT32 *sound_pcmlock(void);
-void sound_pcmunlock(const SINT32 *hdl);
 
 #if defined(SUPPORT_WAVEREC)
 BRESULT sound_recstart(const OEMCHAR *filename);
@@ -53,8 +50,6 @@ BOOL sound_isrecording(void);
 
 #else
 
-#define sound_pcmlock()		(NULL)
-#define sound_pcmunlock(h)
 #define sound_reset()
 #define sound_changeclock()
 #define sound_sync()

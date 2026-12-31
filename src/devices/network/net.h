@@ -24,5 +24,6 @@ extern void np2net_shutdown(void);
 #endif
 void np2net_reset(const NP2CFG *pConfig);
 void np2net_bind(void);
+void np2net_poll(void);
 
 extern	NP2NET	np2net;

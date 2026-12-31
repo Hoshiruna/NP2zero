@@ -7,10 +7,6 @@
 #include	<pccore.h>
 #include	<devices/io/iocore.h>
 #include	<storage/diskimage/fddfile.h>
-#if defined(SUPPORT_SWSEEKSND)
-#include	<audio/pcmmix.h>
-#include	<storage/fdd/fdd_mtr.res>
-#endif
 #include	<soundmng.h>
 
 #if 1
@@ -20,7 +16,6 @@
 
 static int fdc_lasttreg[4] = {0}; // 暫定：Win用　Seek後にはtregをfdc.Cで更新　本当はfdc構造体の中に入れるべき
 
-extern void fddmtrsnd_play(UINT num, BOOL play);
 
 enum {
 	FDC_DMACH2HD	= 2,
@@ -249,9 +244,6 @@ static BOOL fdc_nfd1_diag_target(void) {
 
 static void fdc_nfd1_diag_ready(void) {
 
-#if defined(SUPPORT_SWSEEKSND)
-	if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 	if(np2cfg.MOTOR) {
 		if(fdc_seeksndtimeout[fdc.us]!=0){
 			soundmng_pcmplay(SOUND_PCMSEEK, FALSE);
@@ -260,7 +252,6 @@ static void fdc_nfd1_diag_ready(void) {
 			soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
 		}
 	}
-#endif
 	fdc_seeksndtimeout[fdc.us] = FDC_SEEKSOUND_TIMEOUT;
 
 	fdc.event = FDCEVENT_BUFSEND2;
@@ -406,9 +397,6 @@ static BRESULT writesector(void) {
 	fdc.bufcnt = 128 << fdc.N;
 	fdc.bufp = 0;
 //	fdc.status = FDCSTAT_RQM | FDCSTAT_NDM | FDCSTAT_CB;
-#if defined(SUPPORT_SWSEEKSND)
-	if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 	if(np2cfg.MOTOR) {
 		if(fdc_seeksndtimeout[fdc.us]!=0){
 			soundmng_pcmplay(SOUND_PCMSEEK, FALSE);
@@ -417,7 +405,6 @@ static BRESULT writesector(void) {
 			soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
 		}
 	}
-#endif
 	fdc_seeksndtimeout[fdc.us] = FDC_SEEKSOUND_TIMEOUT;
 	fdc_dmaready(1);
 	dmac_check();
@@ -506,9 +493,6 @@ static void readsector(void) {
 		fdcsend_error7();
 		return;
 	}
-#if defined(SUPPORT_SWSEEKSND)
-	if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 	if(np2cfg.MOTOR) {
 		if(fdc_seeksndtimeout[fdc.us]!=0){
 			soundmng_pcmplay(SOUND_PCMSEEK, FALSE);
@@ -517,7 +501,6 @@ static void readsector(void) {
 			soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
 		}
 	}
-#endif
 	fdc_seeksndtimeout[fdc.us] = FDC_SEEKSOUND_TIMEOUT;
 
 	fdc.event = FDCEVENT_BUFSEND2;
@@ -630,11 +613,7 @@ static void FDC_Recalibrate(void) {						// cmd: 07
 //				if (fdd_seek()) {
 //					fdc.stat[fdc.us] |= FDCRLT_IC0;
 				if (fdd_diskready(fdc.us)) {
-#if defined(SUPPORT_SWSEEKSND)
-					if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 					if(np2cfg.MOTOR) soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
-#endif
 				}
 //				}
 				/* 170107 for Windows95 ... to */
@@ -718,11 +697,7 @@ static void FDC_ReadID(void) {							// cmd: 0a
 			if (fdd_readid() == SUCCESS) {
 				fdcsend_success7();
 				//fdc.status = 0x80; // TEST
-#if defined(SUPPORT_SWSEEKSND)
-				if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 				if(np2cfg.MOTOR) soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
-#endif
 			}
 			else {
 				fdc.stat[fdc.us] = fdc.us | (fdc.hd << 2) |
@@ -833,9 +808,6 @@ static void FDC_Seek(void) {							// cmd: 0f
 				/* 170107 for Windows95 form ... */
 				//if (fdd_seek()) {
 				//	fdc.stat[fdc.us] |= FDCRLT_IC0;
-#if defined(SUPPORT_SWSEEKSND)
-					if(np2cfg.MOTOR) fddmtrsnd_play(1, TRUE);
-#else
 					if(np2cfg.MOTOR) {
 						if(fdc_seeksndtimeout[fdc.us]!=0 && sdiff==1){
 							soundmng_pcmplay(SOUND_PCMSEEK, FALSE);
@@ -844,7 +816,6 @@ static void FDC_Seek(void) {							// cmd: 0f
 							soundmng_pcmplay(SOUND_PCMSEEK1, FALSE);
 						}
 					}
-#endif
 				fdc_seeksndtimeout[fdc.us] = FDC_SEEKSOUND_TIMEOUT;
 				//}
 				fdc_lasttreg[fdc.us] = fdc.treg[fdc.us];

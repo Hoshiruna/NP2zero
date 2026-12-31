@@ -1,0 +1,1125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{0FF5D03F-BA93-4D24-8CEB-246FC8EBC221}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>NP2Core</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <!-- Import the bundled vcpkg through the VC property sheet hook, even without global integration. -->
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
+    <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$([System.IO.Path]::GetFullPath('$(VCTargetsPath)\..\..\..\..\VC\vcpkg'))</VcpkgRoot>
+    <VCLibPackagePath>$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg</VCLibPackagePath>
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgManifestInstall Condition="'$(DesignTimeBuild)' == 'true'">false</VcpkgManifestInstall>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+    <VcpkgManifestInstalledBaseDir>$(MSBuildProjectDirectory)\obj\vcpkg_installed\</VcpkgManifestInstalledBaseDir>
+    <VcpkgAdditionalInstallOptions>--x-feature=desktop $(VcpkgAdditionalInstallOptions)</VcpkgAdditionalInstallOptions>
+    <VcpkgApplocalDeps>true</VcpkgApplocalDeps>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>np2_host</TargetName>
+    <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\</IntDir>
+    <NP2Root>$(ProjectDir)..\..\..\</NP2Root>
+    <NP2Version Condition="'$(NP2Version)' == ''">0.86.0.22</NP2Version>
+    <NP2Revision Condition="'$(NP2Revision)' == ''">unknown</NP2Revision>
+  </PropertyGroup>
+  <Import Project="NP2.Core.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization Condition="'$(Configuration)' == 'Debug'">Disabled</Optimization>
+      <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>winmm.lib;dxguid.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- Source list mirrors the IA-32 SDL host, without either executable entry point. -->
+  <ItemGroup>
+    <ClCompile Include="..\..\shared\audio\np2_audio.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\shared\audio\playback.c" />
+    <ClCompile Include="..\menu\dialogs\dlgabout.c" />
+    <ClCompile Include="..\menu\dialogs\dlgcfg.c" />
+    <ClCompile Include="..\menu\dialogs\dlgscr.c" />
+    <ClCompile Include="..\menu\dialogs\dlgwab.c" />
+    <ClCompile Include="..\menu\dialogs\filesel.c" />
+    <ClCompile Include="..\menu\dialogs\menustr.c" />
+    <ClCompile Include="..\menu\base\menubase.c" />
+    <ClCompile Include="..\menu\base\menudlg.c" />
+    <ClCompile Include="..\menu\base\menuicon.c" />
+    <ClCompile Include="..\menu\base\menumbox.c" />
+    <ClCompile Include="..\menu\base\menures.c" />
+    <ClCompile Include="..\menu\base\menusys.c" />
+    <ClCompile Include="..\menu\base\menuvram.c" />
+    <ClCompile Include="..\menu\vramhdl.c" />
+    <ClCompile Include="..\menu\vrammix.c" />
+    <ClCompile Include="..\input\gamepad.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\input\np2_input.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\shared\runtime\np2_thread.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\shared\runtime\np2_tickcount.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\shared\runtime\np2_waitqueue.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\host\cmmidi.c" />
+    <ClCompile Include="..\host\cmserial.c" />
+    <ClCompile Include="..\host\commng.c" />
+    <ClCompile Include="..\host\dosio.c" />
+    <ClCompile Include="..\host\fontmng.c" />
+    <ClCompile Include="..\host\frame.c" />
+    <ClCompile Include="..\host\host.c" />
+    <ClCompile Include="..\host\ini.c" />
+    <ClCompile Include="..\host\inputmng.c" />
+    <ClCompile Include="..\host\joymng.c" />
+    <ClCompile Include="..\host\kbtrans.c" />
+    <ClCompile Include="..\host\mousemng.c" />
+    <ClCompile Include="..\host\np2.c" />
+    <ClCompile Include="..\host\scrnmng.c" />
+    <ClCompile Include="..\host\soundmng.c" />
+    <ClCompile Include="..\host\sysmenu.c" />
+    <ClCompile Include="..\host\sysmng.c" />
+    <ClCompile Include="..\host\taskmng.c" />
+    <ClCompile Include="..\host\timemng.c" />
+    <ClCompile Include="..\host\trace.c" />
+    <ClCompile Include="..\video\np2_video.c">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\adpcmc.c" />
+    <ClCompile Include="..\..\..\src\audio\adpcmg.c" />
+    <ClCompile Include="..\..\..\src\audio\beepc.c" />
+    <ClCompile Include="..\..\..\src\audio\beepg.c" />
+    <ClCompile Include="..\..\..\src\audio\cs4231c.c" />
+    <ClCompile Include="..\..\..\src\audio\cs4231g.c" />
+    <ClCompile Include="..\..\..\src\audio\ct1741c.c" />
+    <ClCompile Include="..\..\..\src\audio\ct1741g.c" />
+    <ClCompile Include="..\..\..\src\audio\fmboard.c" />
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_file.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_fmgen.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_fmgwrap.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_fmtimer.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_opm.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_opna.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\fmgen\fmgen_psg.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\getsnd\getmp3.c" />
+    <ClCompile Include="..\..\..\src\audio\getsnd\getogg.c" />
+    <ClCompile Include="..\..\..\src\audio\getsnd\getsmix.c" />
+    <ClCompile Include="..\..\..\src\audio\getsnd\getsnd.c" />
+    <ClCompile Include="..\..\..\src\audio\getsnd\getwave.c" />
+    <ClCompile Include="..\..\..\src\audio\mame\fmopl.c" />
+    <ClCompile Include="..\..\..\src\audio\mame\ymdeltat.c" />
+    <ClCompile Include="..\..\..\src\audio\mame\ymf262.c" />
+    <ClCompile Include="..\..\..\src\audio\mamebsd\np2compatible.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\np2interop.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_adpcm.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_misc.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_opl.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_opm.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_opn.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_opq.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_opz.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_pcm.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\mamebsd\ymfm_ssg.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\audio\opl3.c" />
+    <ClCompile Include="..\..\..\src\audio\oplgenc.c" />
+    <ClCompile Include="..\..\..\src\audio\oplgeng.c" />
+    <ClCompile Include="..\..\..\src\audio\opna.c" />
+    <ClCompile Include="..\..\..\src\audio\opngenc.c" />
+    <ClCompile Include="..\..\..\src\audio\opngeng.c" />
+    <ClCompile Include="..\..\..\src\audio\opntimer.c" />
+    <ClCompile Include="..\..\..\src\audio\pcm86c.c" />
+    <ClCompile Include="..\..\..\src\audio\pcm86g.c" />
+    <ClCompile Include="..\..\..\src\audio\pcmmix.c" />
+    <ClCompile Include="..\..\..\src\audio\psggenc.c" />
+    <ClCompile Include="..\..\..\src\audio\psggeng.c" />
+    <ClCompile Include="..\..\..\src\audio\rhythmc.c" />
+    <ClCompile Include="..\..\..\src\audio\s98.c" />
+    <ClCompile Include="..\..\..\src\audio\sndcsec.c" />
+    <ClCompile Include="..\..\..\src\audio\sound.c" />
+    <ClCompile Include="..\..\..\src\audio\soundrom.c" />
+    <ClCompile Include="..\..\..\src\audio\tms3631c.c" />
+    <ClCompile Include="..\..\..\src\audio\tms3631g.c" />
+    <ClCompile Include="..\..\..\src\audio\vermouth\midimod.c" />
+    <ClCompile Include="..\..\..\src\audio\vermouth\midinst.c" />
+    <ClCompile Include="..\..\..\src\audio\vermouth\midiout.c" />
+    <ClCompile Include="..\..\..\src\audio\vermouth\midtable.c" />
+    <ClCompile Include="..\..\..\src\audio\vermouth\midvoice.c" />
+    <ClCompile Include="..\..\..\src\audio\ymzadpcmc.c" />
+    <ClCompile Include="..\..\..\src\audio\ymzadpcmg.c" />
+    <ClCompile Include="..\..\..\src\common\_memory.c" />
+    <ClCompile Include="..\..\..\src\common\bmpdata.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\eucsjis.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\eucucs2.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\jisucs2.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\sjiseuc.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\sjisucs2.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\tcswap16.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\tcswap32.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\textcnv.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\ucs2sjis.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\ucs2ucs4.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\ucs2utf8.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\ucs4ucs2.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\ucs4utf8.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\utf8ucs2.c" />
+    <ClCompile Include="..\..\..\src\common\codecnv\utf8ucs4.c" />
+    <ClCompile Include="..\..\..\src\common\generic\cmjasts.c" />
+    <ClCompile Include="..\..\..\src\common\generic\cmndraw.c" />
+    <ClCompile Include="..\..\..\src\common\generic\cmver.c" />
+    <ClCompile Include="..\..\..\src\common\generic\dipswbmp.c" />
+    <ClCompile Include="..\..\..\src\common\generic\hostdrv.c" />
+    <ClCompile Include="..\..\..\src\common\generic\hostdrv9x.c" />
+    <ClCompile Include="..\..\..\src\common\generic\hostdrvnt.c" />
+    <ClCompile Include="..\..\..\src\common\generic\hostdrvs.c" />
+    <ClCompile Include="..\..\..\src\common\generic\hostdrvwincompat.c" />
+    <ClCompile Include="..\..\..\src\common\generic\keydisp.c" />
+    <ClCompile Include="..\..\..\src\common\generic\memdbg32.c" />
+    <ClCompile Include="..\..\..\src\common\generic\np2info.c" />
+    <ClCompile Include="..\..\..\src\common\generic\softkbd.c" />
+    <ClCompile Include="..\..\..\src\common\generic\unasm.c" />
+    <ClCompile Include="..\..\..\src\common\lstarray.c" />
+    <ClCompile Include="..\..\..\src\common\milstr.c" />
+    <ClCompile Include="..\..\..\src\common\mimpidef.c" />
+    <ClCompile Include="..\..\..\src\common\parts.c" />
+    <ClCompile Include="..\..\..\src\common\profile.c" />
+    <ClCompile Include="..\..\..\src\common\rect.c" />
+    <ClCompile Include="..\..\..\src\common\resize.c" />
+    <ClCompile Include="..\..\..\src\common\strres.c" />
+    <ClCompile Include="..\..\..\src\common\textfile.c" />
+    <ClCompile Include="..\..\..\src\common\wavefile.c" />
+    <ClCompile Include="..\..\..\src\core\calendar.c" />
+    <ClCompile Include="..\..\..\src\core\debug\debugsnapshot.c" />
+    <ClCompile Include="..\..\..\src\core\debug\debugsub386.c" />
+    <ClCompile Include="..\..\..\src\core\keystat.c" />
+    <ClCompile Include="..\..\..\src\core\nevent.c" />
+    <ClCompile Include="..\..\..\src\core\np2_session.c" />
+    <ClCompile Include="..\..\..\src\core\pccore.c" />
+    <ClCompile Include="..\..\..\src\core\statsave.c" />
+    <ClCompile Include="..\..\..\src\core\timing.c" />
+    <ClCompile Include="..\..\..\src\core\trap\inttrap.c" />
+    <ClCompile Include="..\..\..\src\core\trap\steptrap.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\cpucore.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\cpumem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\cpu.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\cpu_io.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\cpu_mem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\ctrlxfer.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\debug.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\disasm.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\exception.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\groups.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\ia32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\inst_table.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\bin_arith.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\bit_byte.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\ctrl_trans.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\data_trans.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\dec_arith.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\flag_ctrl.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpdummy.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpemul_dosbox.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpemul_dosbox2.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpemul_softfloat.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpemul_softfloat3.cpp">
+      <ForcedIncludeFiles />
+    </ClCompile>
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat\softfloat.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_i16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\extF80M_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_mulAdd.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_mulAdd.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f128M_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_mulAdd.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f16_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_mulAdd.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f32_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_add.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_div.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_eq.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_eq_signaling.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_isSignalingNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_le.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_le_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_lt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_lt_quiet.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_mul.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_mulAdd.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_rem.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_roundToInt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_sqrt.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_sub.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_i32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_i32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_i64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_i64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_ui32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_ui32_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_ui64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\f64_to_ui64_r_minMag.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i32_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\i64_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_add128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_add256M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_addMagsExtF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_addMagsF128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_addMagsF16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_addMagsF32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_addMagsF64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_approxRecip32_1.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_approxRecip_1Ks.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_approxRecipSqrt32_1.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_approxRecipSqrt_1Ks.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_commonNaNToExtF80UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_commonNaNToF128UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_commonNaNToF16UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_commonNaNToF32UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_commonNaNToF64UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_countLeadingZeros16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_countLeadingZeros32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_countLeadingZeros64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_countLeadingZeros8.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_eq128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_extF80UIToCommonNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_f128UIToCommonNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_f16UIToCommonNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_f32UIToCommonNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_f64UIToCommonNaN.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_le128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_lt128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mul128By32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mul128To256M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mul64ByShifted32To128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mul64To128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mulAddF128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mulAddF16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mulAddF32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_mulAddF64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normRoundPackToExtF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normRoundPackToF128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normRoundPackToF16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normRoundPackToF32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normRoundPackToF64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normSubnormalExtF80Sig.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normSubnormalF128Sig.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normSubnormalF16Sig.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normSubnormalF32Sig.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_normSubnormalF64Sig.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_propagateNaNExtF80UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_propagateNaNF128UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_propagateNaNF16UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_propagateNaNF32UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_propagateNaNF64UI.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundPackToExtF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundPackToF128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundPackToF16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundPackToF32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundPackToF64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundToI16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundToI32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundToI64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundToUI32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_roundToUI64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam128Extra.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam256M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shiftRightJam64Extra.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftLeft128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftRight128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftRightJam128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftRightJam128Extra.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftRightJam64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_shortShiftRightJam64Extra.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_sub128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_sub256M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_subMagsExtF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_subMagsF128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_subMagsF16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_subMagsF32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\s_subMagsF64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\softfloat_raiseFlags.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\softfloat_state.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui32_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_extF80.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_extF80M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_f128.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_f128M.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_f16.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_f32.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\ui64_to_f64.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\logic_arith.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\misc_inst.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\mmx\3dnow.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\mmx\mmx.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\seg_reg.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\shift_rotate.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse\sse.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse2\sse2.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse3\sse3.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4\sse4_1.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4\sse4_2.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4a\sse4a.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\ssse3\ssse3.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\string_inst.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\instructions\system_inst.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\interface.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\paging.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\resolve.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\segments.c" />
+    <ClCompile Include="..\..\..\src\cpu\i386c\ia32\task.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\amd98.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\atapicmd.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\board118.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\board14.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\board26k.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\board86.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardlol.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardmo.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardpx.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardsb16.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardso.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardspb.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardws.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\boardx2.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\cbuscore.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\cbuspnp.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\cs4231io.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\ct1741io.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\ct1745io.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\gpibio.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\ideio.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\mpu98ii.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\pc9861k.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\pcm86io.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\sasiio.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\scsicmd.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\scsiio.c" />
+    <ClCompile Include="..\..\..\src\devices\cbus\smpu98.c" />
+    <ClCompile Include="..\..\..\src\devices\io\artic.c" />
+    <ClCompile Include="..\..\..\src\devices\io\bmsio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\cgrom.c" />
+    <ClCompile Include="..\..\..\src\devices\io\cpuio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\crtc.c" />
+    <ClCompile Include="..\..\..\src\devices\io\dipsw.c" />
+    <ClCompile Include="..\..\..\src\devices\io\dmac.c" />
+    <ClCompile Include="..\..\..\src\devices\io\egc.c" />
+    <ClCompile Include="..\..\..\src\devices\io\emsio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\epsonio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\fdc.c" />
+    <ClCompile Include="..\..\..\src\devices\io\fdd320.c" />
+    <ClCompile Include="..\..\..\src\devices\io\gdc.c" />
+    <ClCompile Include="..\..\..\src\devices\io\gdc_pset.c" />
+    <ClCompile Include="..\..\..\src\devices\io\gdc_sub.c" />
+    <ClCompile Include="..\..\..\src\devices\io\iocore.c" />
+    <ClCompile Include="..\..\..\src\devices\io\mouseif.c" />
+    <ClCompile Include="..\..\..\src\devices\io\necio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\nmiio.c" />
+    <ClCompile Include="..\..\..\src\devices\io\np2sysp.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pci\98graphbridge.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pci\cbusbridge.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pcidev.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pegc.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pic.c" />
+    <ClCompile Include="..\..\..\src\devices\io\pit.c" />
+    <ClCompile Include="..\..\..\src\devices\io\printif.c" />
+    <ClCompile Include="..\..\..\src\devices\io\serial.c" />
+    <ClCompile Include="..\..\..\src\devices\io\sysport.c" />
+    <ClCompile Include="..\..\..\src\devices\io\upd4990.c" />
+    <ClCompile Include="..\..\..\src\devices\network\lgy98.c" />
+    <ClCompile Include="..\..\..\src\devices\network\net.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios09.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios0c.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios12.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios13.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios18.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios19.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios1a.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios1b.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios1c.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\bios1f.c" />
+    <ClCompile Include="..\..\..\src\firmware\bios\sxsibios.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gcircle.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gcopy.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gline.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gpaint.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gpset.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gput1.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\groll.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\gscreen.c" />
+    <ClCompile Include="..\..\..\src\firmware\lio\lio.c" />
+    <ClCompile Include="..\..\..\src\memory\dmav30.c" />
+    <ClCompile Include="..\..\..\src\memory\dmax86.c" />
+    <ClCompile Include="..\..\..\src\memory\memegc.c" />
+    <ClCompile Include="..\..\..\src\memory\memems.c" />
+    <ClCompile Include="..\..\..\src\memory\memepp.c" />
+    <ClCompile Include="..\..\..\src\memory\memtram.c" />
+    <ClCompile Include="..\..\..\src\memory\memvga.c" />
+    <ClCompile Include="..\..\..\src\memory\memvram.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_ccd.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_cue.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_iso.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_libcdio.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_mds.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cd\cdd_nrg.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\cddfile.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_bkdsk.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_d88.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_dcp.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_nfd.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_vfdd.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fd\fdd_xdf.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\fddfile.c" />
+    <ClCompile Include="..\..\..\src\storage\diskimage\img_strres.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\diskdrv.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\fdd_mtr.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\newdisk.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\sxsi.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\sxsicd.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\sxsihdd.c" />
+    <ClCompile Include="..\..\..\src\storage\fdd\sxsihdd_nvl.c" />
+    <ClCompile Include="..\..\..\src\video\font\font.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontdata.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontfm7.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontmake.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontpc88.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontpc98.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontv98.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontx1.c" />
+    <ClCompile Include="..\..\..\src\video\font\fontx68k.c" />
+    <ClCompile Include="..\..\..\src\video\vram\dispsync.c" />
+    <ClCompile Include="..\..\..\src\video\vram\makegrex.c" />
+    <ClCompile Include="..\..\..\src\video\vram\makegrph.c" />
+    <ClCompile Include="..\..\..\src\video\vram\maketext.c" />
+    <ClCompile Include="..\..\..\src\video\vram\maketgrp.c" />
+    <ClCompile Include="..\..\..\src\video\vram\palettes.c" />
+    <ClCompile Include="..\..\..\src\video\vram\scrndraw.c" />
+    <ClCompile Include="..\..\..\src\video\vram\scrnsave.c" />
+    <ClCompile Include="..\..\..\src\video\vram\sdraw.c" />
+    <ClCompile Include="..\..\..\src\video\vram\sdrawq16.c" />
+    <ClCompile Include="..\..\..\src\video\vram\videofilter.c" />
+    <ClCompile Include="..\..\..\src\video\vram\vram.c" />
+    <ClCompile Include="..\..\..\src\video\wab\cirrus_vga.c" />
+    <ClCompile Include="..\..\..\src\video\wab\tgui9680.c" />
+    <ClCompile Include="..\..\..\src\video\wab\wab.c" />
+    <ClCompile Include="..\..\..\src\video\wab\wab_rly.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\shared\audio\np2_audio.h" />
+    <ClInclude Include="..\..\shared\audio\playback.h" />
+    <ClInclude Include="..\menu\dialogs\dlgabout.h" />
+    <ClInclude Include="..\menu\dialogs\dlgcfg.h" />
+    <ClInclude Include="..\menu\dialogs\dlgscr.h" />
+    <ClInclude Include="..\menu\dialogs\dlgwab.h" />
+    <ClInclude Include="..\menu\dialogs\filesel.h" />
+    <ClInclude Include="..\menu\dialogs\menustr.h" />
+    <ClInclude Include="..\menu\base\menubase.h" />
+    <ClInclude Include="..\menu\base\menudlg.h" />
+    <ClInclude Include="..\menu\base\menuicon.h" />
+    <ClInclude Include="..\menu\base\menumbox.h" />
+    <ClInclude Include="..\menu\base\menures.h" />
+    <ClInclude Include="..\menu\base\menusys.h" />
+    <ClInclude Include="..\menu\base\menuvram.h" />
+    <ClInclude Include="..\menu\vramhdl.h" />
+    <ClInclude Include="..\menu\vrammix.h" />
+    <ClInclude Include="..\input\gamepad.h" />
+    <ClInclude Include="..\input\np2_input.h" />
+    <ClInclude Include="..\..\shared\runtime\np2_thread.h" />
+    <ClInclude Include="..\..\shared\runtime\np2_tickcount.h" />
+    <ClInclude Include="..\..\shared\runtime\np2_waitqueue.h" />
+    <ClInclude Include="..\host\cmmidi.h" />
+    <ClInclude Include="..\host\cmpara.h" />
+    <ClInclude Include="..\host\cmserial.h" />
+    <ClInclude Include="..\host\commng.h" />
+    <ClInclude Include="..\host\dosio.h" />
+    <ClInclude Include="..\host\fontmng.h" />
+    <ClInclude Include="..\host\host_internal.h" />
+    <ClInclude Include="..\host\ini.h" />
+    <ClInclude Include="..\host\inputmng.h" />
+    <ClInclude Include="..\host\joymng.h" />
+    <ClInclude Include="..\host\kbdmng.h" />
+    <ClInclude Include="..\host\kbtrans.h" />
+    <ClInclude Include="..\host\mousemng.h" />
+    <ClInclude Include="..\host\np2.h" />
+    <ClInclude Include="..\host\np2_host.h" />
+    <ClInclude Include="..\host\oemtext.h" />
+    <ClInclude Include="..\host\scrnmng.h" />
+    <ClInclude Include="..\host\soundmng.h" />
+    <ClInclude Include="..\host\sysmenu.h" />
+    <ClInclude Include="..\host\sysmng.h" />
+    <ClInclude Include="..\host\taskmng.h" />
+    <ClInclude Include="..\host\timemng.h" />
+    <ClInclude Include="..\host\trace.h" />
+    <ClInclude Include="compiler.h" />
+    <ClInclude Include="..\video\np2_video.h" />
+    <ClInclude Include="..\..\..\src\audio\adpcm.h" />
+    <ClInclude Include="..\..\..\src\audio\beep.h" />
+    <ClInclude Include="..\..\..\src\audio\cs4231.h" />
+    <ClInclude Include="..\..\..\src\audio\ct1741.h" />
+    <ClInclude Include="..\..\..\src\audio\fmboard.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_diag.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_file.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_fmgen.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_fmgeninl.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_fmgwrap.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_fmtimer.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_headers.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_misc.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_opm.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_opna.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_psg.h" />
+    <ClInclude Include="..\..\..\src\audio\fmgen\fmgen_types.h" />
+    <ClInclude Include="..\..\..\src\audio\getsnd\getsnd.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\driver.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\fm.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\fmopl.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\np2interop.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\ymdeltat.h" />
+    <ClInclude Include="..\..\..\src\audio\mame\ymf262.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\np2compatible.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\np2interop.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\np2ymfm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_adpcm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_fm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_misc.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opl.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opn.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opq.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opx.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_opz.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_pcm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsd\ymfm_ssg.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\np2compatible.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\np2interop.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\np2ymfm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\ymfm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\ymfm_fm.h" />
+    <ClInclude Include="..\..\..\src\audio\mamebsdsub\ymfm_opl.h" />
+    <ClInclude Include="..\..\..\src\audio\opl3.h" />
+    <ClInclude Include="..\..\..\src\audio\oplgen.h" />
+    <ClInclude Include="..\..\..\src\audio\oplgencfg.h" />
+    <ClInclude Include="..\..\..\src\audio\opna.h" />
+    <ClInclude Include="..\..\..\src\audio\opngen.h" />
+    <ClInclude Include="..\..\..\src\audio\opngencfg.h" />
+    <ClInclude Include="..\..\..\src\audio\opntimer.h" />
+    <ClInclude Include="..\..\..\src\audio\pcm86.h" />
+    <ClInclude Include="..\..\..\src\audio\pcmmix.h" />
+    <ClInclude Include="..\..\..\src\audio\psggen.h" />
+    <ClInclude Include="..\..\..\src\audio\rhythm.h" />
+    <ClInclude Include="..\..\..\src\audio\s98.h" />
+    <ClInclude Include="..\..\..\src\audio\sndcsec.h" />
+    <ClInclude Include="..\..\..\src\audio\sndmtcs.h" />
+    <ClInclude Include="..\..\..\src\audio\sound.h" />
+    <ClInclude Include="..\..\..\src\audio\soundrom.h" />
+    <ClInclude Include="..\..\..\src\audio\tms3631.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\midimod.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\midinst.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\midiout.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\midtable.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\midvoice.h" />
+    <ClInclude Include="..\..\..\src\audio\vermouth\vermouth.h" />
+    <ClInclude Include="..\..\..\src\audio\ymzadpcm.h" />
+    <ClInclude Include="..\..\..\src\common\_memory.h" />
+    <ClInclude Include="..\..\..\src\common\bmpdata.h" />
+    <ClInclude Include="..\..\..\src\common\codecnv\codecnv.h" />
+    <ClInclude Include="..\..\..\src\common\codecnv\textcnv.h" />
+    <ClInclude Include="..\..\..\src\common\common.h" />
+    <ClInclude Include="..\..\..\src\common\compiler_base.h" />
+    <ClInclude Include="..\..\..\src\common\generic\cmjasts.h" />
+    <ClInclude Include="..\..\..\src\common\generic\cmndraw.h" />
+    <ClInclude Include="..\..\..\src\common\generic\cmver.h" />
+    <ClInclude Include="..\..\..\src\common\generic\dipswbmp.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrv.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrv9x.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrv9xdef.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrvnt.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrvntdef.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrvs.h" />
+    <ClInclude Include="..\..\..\src\common\generic\hostdrvwincompat.h" />
+    <ClInclude Include="..\..\..\src\common\generic\keydisp.h" />
+    <ClInclude Include="..\..\..\src\common\generic\memdbg32.h" />
+    <ClInclude Include="..\..\..\src\common\generic\np2info.h" />
+    <ClInclude Include="..\..\..\src\common\generic\softkbd.h" />
+    <ClInclude Include="..\..\..\src\common\generic\unasm.h" />
+    <ClInclude Include="..\..\..\src\common\lstarray.h" />
+    <ClInclude Include="..\..\..\src\common\milstr.h" />
+    <ClInclude Include="..\..\..\src\common\mimpidef.h" />
+    <ClInclude Include="..\..\..\src\common\parts.h" />
+    <ClInclude Include="..\..\..\src\common\profile.h" />
+    <ClInclude Include="..\..\..\src\common\rect.h" />
+    <ClInclude Include="..\..\..\src\common\resize.h" />
+    <ClInclude Include="..\..\..\src\common\strres.h" />
+    <ClInclude Include="..\..\..\src\common\textfile.h" />
+    <ClInclude Include="..\..\..\src\common\wavefile.h" />
+    <ClInclude Include="..\..\..\src\core\calendar.h" />
+    <ClInclude Include="..\..\..\src\core\debug\debugsnapshot.h" />
+    <ClInclude Include="..\..\..\src\core\debug\debugsub.h" />
+    <ClInclude Include="..\..\..\src\core\keystat.h" />
+    <ClInclude Include="..\..\..\src\core\nevent.h" />
+    <ClInclude Include="..\..\..\src\core\np2_session.h" />
+    <ClInclude Include="..\..\..\src\core\np2ver.h" />
+    <ClInclude Include="..\..\..\src\core\pccore.h" />
+    <ClInclude Include="..\..\..\src\core\statsave.h" />
+    <ClInclude Include="..\..\..\src\core\timing.h" />
+    <ClInclude Include="..\..\..\src\core\trap\inttrap.h" />
+    <ClInclude Include="..\..\..\src\core\trap\steptrap.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\cpucore.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\cpumem.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\cpu.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\cpu_io.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\cpu_mem.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\ctrlxfer.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\exception.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\groups.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\inst_table.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\bin_arith.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\bit_byte.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\ctrl_trans.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\data_trans.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\dec_arith.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\flag_ctrl.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fp.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\fpumem.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat\softfloat-macros.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat\softfloat-specialize.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat\softfloat.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat\softfloatdef.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\include\stdbool.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\internals.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\opts-GCC.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\opts-MSVC.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\platform.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\primitives.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\primitiveTypes.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\softfloat.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\softfloat_types.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\fpu\softfloat3\specialize.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\logic_arith.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\misc_inst.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\mmx\3dnow.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\mmx\mmx.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\seg_reg.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\shift_rotate.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse\sse.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse2\sse2.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse3\sse3.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4\sse4_1.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4\sse4_2.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\sse4a\sse4a.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\ssse3\ssse3.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\string_inst.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\instructions\system_inst.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\interface.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\paging.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\resolve.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\segments.h" />
+    <ClInclude Include="..\..\..\src\cpu\i386c\ia32\task.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\amd98.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\atapicmd.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\board118.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\board14.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\board26k.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\board86.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardlol.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardmo.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardpx.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardsb16.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardso.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardspb.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardws.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\boardx2.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\cbuscore.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\cbuspnp.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\cs4231io.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\ct1741io.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\ct1745io.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\gpibio.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\ideio.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\mpu98ii.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\pc9861k.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\pcm86io.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\sasiio.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\scsicmd.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\scsiio.h" />
+    <ClInclude Include="..\..\..\src\devices\cbus\smpu98.h" />
+    <ClInclude Include="..\..\..\src\devices\io\artic.h" />
+    <ClInclude Include="..\..\..\src\devices\io\bmsio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\cgrom.h" />
+    <ClInclude Include="..\..\..\src\devices\io\cpuio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\crtc.h" />
+    <ClInclude Include="..\..\..\src\devices\io\dipsw.h" />
+    <ClInclude Include="..\..\..\src\devices\io\dmac.h" />
+    <ClInclude Include="..\..\..\src\devices\io\egc.h" />
+    <ClInclude Include="..\..\..\src\devices\io\emsio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\epsonio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\fdc.h" />
+    <ClInclude Include="..\..\..\src\devices\io\fdd320.h" />
+    <ClInclude Include="..\..\..\src\devices\io\gdc.h" />
+    <ClInclude Include="..\..\..\src\devices\io\gdc_cmd.h" />
+    <ClInclude Include="..\..\..\src\devices\io\gdc_pset.h" />
+    <ClInclude Include="..\..\..\src\devices\io\gdc_sub.h" />
+    <ClInclude Include="..\..\..\src\devices\io\iocore.h" />
+    <ClInclude Include="..\..\..\src\devices\io\lsidef.h" />
+    <ClInclude Include="..\..\..\src\devices\io\mouseif.h" />
+    <ClInclude Include="..\..\..\src\devices\io\necio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\nmiio.h" />
+    <ClInclude Include="..\..\..\src\devices\io\np2sysp.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pci\98graphbridge.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pci\cbusbridge.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pcidev.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pegc.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pic.h" />
+    <ClInclude Include="..\..\..\src\devices\io\pit.h" />
+    <ClInclude Include="..\..\..\src\devices\io\printif.h" />
+    <ClInclude Include="..\..\..\src\devices\io\serial.h" />
+    <ClInclude Include="..\..\..\src\devices\io\sysport.h" />
+    <ClInclude Include="..\..\..\src\devices\io\upd4990.h" />
+    <ClInclude Include="..\..\..\src\devices\network\lgy98.h" />
+    <ClInclude Include="..\..\..\src\devices\network\lgy98dev.h" />
+    <ClInclude Include="..\..\..\src\devices\network\net.h" />
+    <ClInclude Include="..\..\..\src\firmware\bios\bios.h" />
+    <ClInclude Include="..\..\..\src\firmware\bios\biosmem.h" />
+    <ClInclude Include="..\..\..\src\firmware\bios\fdfmt.h" />
+    <ClInclude Include="..\..\..\src\firmware\bios\rsbios.h" />
+    <ClInclude Include="..\..\..\src\firmware\bios\sxsibios.h" />
+    <ClInclude Include="..\..\..\src\firmware\lio\lio.h" />
+    <ClInclude Include="..\..\..\src\memory\dmav30.h" />
+    <ClInclude Include="..\..\..\src\memory\dmax86.h" />
+    <ClInclude Include="..\..\..\src\memory\memegc.h" />
+    <ClInclude Include="..\..\..\src\memory\memems.h" />
+    <ClInclude Include="..\..\..\src\memory\memepp.h" />
+    <ClInclude Include="..\..\..\src\memory\memtram.h" />
+    <ClInclude Include="..\..\..\src\memory\memvga.h" />
+    <ClInclude Include="..\..\..\src\memory\memvram.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_ccd.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_cue.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_iso.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_libcdio.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_mds.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_nrg.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cd\cdd_real.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\cddfile.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_bkdsk.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_d88.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_dcp.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_head_d88.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_head_dcp.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_head_nfd.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_head_vfdd.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_nfd.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_vfdd.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fd\fdd_xdf.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\fddfile.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\img_common.h" />
+    <ClInclude Include="..\..\..\src\storage\diskimage\img_strres.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\d88head.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\diskdrv.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\fdd_mtr.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\hdd_vhd.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\hdd_vpc.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\newdisk.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\sxsi.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\sxsicd.h" />
+    <ClInclude Include="..\..\..\src\storage\fdd\sxsihdd.h" />
+    <ClInclude Include="..\..\..\src\video\font\font.h" />
+    <ClInclude Include="..\..\..\src\video\font\fontdata.h" />
+    <ClInclude Include="..\..\..\src\video\font\fontmake.h" />
+    <ClInclude Include="..\..\..\src\video\vram\dispsync.h" />
+    <ClInclude Include="..\..\..\src\video\vram\makegrex.h" />
+    <ClInclude Include="..\..\..\src\video\vram\makegrph.h" />
+    <ClInclude Include="..\..\..\src\video\vram\maketext.h" />
+    <ClInclude Include="..\..\..\src\video\vram\maketgrp.h" />
+    <ClInclude Include="..\..\..\src\video\vram\palettes.h" />
+    <ClInclude Include="..\..\..\src\video\vram\scrndraw.h" />
+    <ClInclude Include="..\..\..\src\video\vram\scrnsave.h" />
+    <ClInclude Include="..\..\..\src\video\vram\sdraw.h" />
+    <ClInclude Include="..\..\..\src\video\vram\videofilter.h" />
+    <ClInclude Include="..\..\..\src\video\vram\vram.h" />
+    <ClInclude Include="..\..\..\src\video\wab\cirrus_vga.h" />
+    <ClInclude Include="..\..\..\src\video\wab\cirrus_vga_extern.h" />
+    <ClInclude Include="..\..\..\src\video\wab\cirrus_vga_rop.h" />
+    <ClInclude Include="..\..\..\src\video\wab\cirrus_vga_rop2.h" />
+    <ClInclude Include="..\..\..\src\video\wab\ga1280a.h" />
+    <ClInclude Include="..\..\..\src\video\wab\ga1280adef.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_gdibitblt.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_gdioutput.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_mem.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_palette.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_rle.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdisp_statsave.h" />
+    <ClInclude Include="..\..\..\src\video\wab\npdispdef.h" />
+    <ClInclude Include="..\..\..\src\video\wab\tgui9680.h" />
+    <ClInclude Include="..\..\..\src\video\wab\tgui9680_extern.h" />
+    <ClInclude Include="..\..\..\src\video\wab\tgui9680_wrapper.h" />
+    <ClInclude Include="..\..\..\src\video\wab\vga_int.h" />
+    <ClInclude Include="..\..\..\src\video\wab\wab.h" />
+    <ClInclude Include="..\..\..\src\video\wab\wab_rly.h" />
+    <ClInclude Include="..\..\..\src\video\wab\wabbmpsave.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CheckVcpkgIntegration" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(VcpkgPropsImported)' != 'true' or !Exists('$(VCLibPackagePath).targets')"
+           Text="Install the Visual Studio vcpkg component or set VCPKG_ROOT to a vcpkg installation." />
+  </Target>
+</Project>

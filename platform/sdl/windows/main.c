@@ -5,14 +5,9 @@
 
 #include <compiler.h>
 #include <np2.h>
-#include "..\fontmng.h"
+#include <fontmng.h>
 
-#pragma comment(lib, "SDL2.lib")
-#pragma comment(lib, "SDL2main.lib")
-
-#if !defined(RESOURCE_US)
-#pragma comment(lib, "SDL2_ttf.lib")
-#endif
+#include <SDL3/SDL_main.h>
 
 /**
  * メイン

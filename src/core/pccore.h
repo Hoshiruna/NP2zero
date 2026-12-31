@@ -214,12 +214,10 @@ struct tagNP2Config
 	UINT8	fddequip;
 	UINT8	MOTOR;
 	UINT8	MOTORVOL;
-#if defined(SUPPORT_FDDSNDDEV)
-	OEMCHAR	fddSndDevice[MAX_PATH];		/* FDD seek sound output device ("" = main) */
-	OEMCHAR	boardSndDevice[MAX_PATH];	/* board(relay) sound output device ("" = main) */
-	UINT16	fddSndVol;					/* FDD seek separate-output volume (0-100) */
-	UINT16	boardSndVol;				/* board(relay) separate-output volume (0-100) */
-#endif
+	OEMCHAR reservedFddDevice[MAX_PATH];   /* Reserved for the previous configuration layout. */
+	OEMCHAR reservedBoardDevice[MAX_PATH]; /* Reserved for the previous configuration layout. */
+	UINT16 fddSndVol;                      /* FDD seek volume (0-200) */
+	UINT16 boardSndVol;                    /* board(relay) volume (0-200) */
 	UINT8	PROTECTMEM;
 	UINT8	hdrvacc;
 	UINT8	hdrvenable;
@@ -463,9 +461,10 @@ void pccore_cfgupdate(void);
 void pccore_mem_malloc(void);
 void pccore_mem_free(void);
 #endif
-void pccore_init(void);
+BRESULT pccore_init(void);
 void pccore_term(void);
 void pccore_reset(void);
+void pccore_restart(void);
 void pccore_setdefault(void);
 void pccore_exec(BOOL draw);
 
@@ -485,11 +484,6 @@ extern LARGE_INTEGER asynccpu_clockcount;
 #if defined(CPUCORE_IA32)
 extern int GetCpuTypeIndex();
 extern int SetCpuTypeIndex(UINT index);
-#endif
-
-#if defined(NP2_WIN)
-extern BOOL QueryPerformanceCounter(LARGE_INTEGER* count);
-extern BOOL QueryPerformanceFrequency(LARGE_INTEGER* freq);
 #endif
 
 #ifdef __cplusplus

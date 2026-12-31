@@ -27,15 +27,12 @@
 #if defined(_WINDOWS)
 #include <winioctl.h>
 #include <tchar.h>
-#include	<process.h>
-
-#define stricmp _stricmp
 
 #pragma warning(disable: 4996)
 #pragma comment(lib, "Advapi32.lib")
 
-#define DEVICE_PATH_FMT _T("\\\\.\\Global\\%s.tap")
- 
+#define DEVICE_PATH_FMT "\\\\.\\Global\\%s.tap"
+
 #define TAP_CONTROL_CODE(request,method) \
   CTL_CODE (FILE_DEVICE_UNKNOWN, request, method, FILE_ANY_ACCESS)
  
@@ -44,33 +41,12 @@
 
 #else
 
-// for Linux
-#include <semaphore.h>
-#include <pthread.h>
-
-#include <sched.h>
-
+#include <errno.h>
+#include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
 #include <fcntl.h>
-
-#include <sys/time.h>
-
-unsigned GetTickCount();
-
-/*
-unsigned GetTickCount()
-{
-        struct timeval tv;
-        if(gettimeofday(&tv, NULL) != 0)
-                return 0;
-
-        return (tv.tv_sec * 1000) + (tv.tv_usec / 1000);
-}
-*/
 
 #if defined(__APPLE__)
 #include <sys/kern_control.h>
@@ -86,623 +62,397 @@ unsigned GetTickCount()
 #endif
 
 #endif // defined(_WINDOWS)
- 
-#define NET_BUFLEN (16*1024) // バッファ1つの長さ（XXX: パケットサイズの最大値にしないと無駄。もっと言えば可変長で大きな1つのバッファに入れるべき？）
-#define NET_ARYLEN (128) // バッファの数
 
-	NP2NET	np2net;
-	
-static OEMCHAR np2net_tapName[MAX_PATH]; // TAPデバイス名
+#include <runtime/np2_thread.h>
+#include <runtime/np2_waitqueue.h>
+#include <SDL3/SDL_atomic.h>
 
-static int		np2net_hThreadexit = 0; // スレッド終了フラグ
+#define NET_BUFLEN (16 * 1024)
+#define NET_ARYLEN 128
+
+NP2NET np2net;
+static NP2_Thread_t reader, writer;
+static SDL_AtomicInt stopping;
+static NP2_WaitQueue_t *available, *pending, *received;
+static int tap_enabled;
+static OEMCHAR tap_name[MAX_PATH];
+
+/* Each packet slot belongs to one queue or to the thread using it. */
+typedef struct {
+	UINT8 data[NET_BUFLEN];
+	int size;
+} Packet;
+
+static Packet packets[NET_ARYLEN];
 
 #if defined(_WINDOWS)
-static char *GetNetWorkDeviceGuid(const char *, char *, DWORD); // TAPデバイス名からGUIDを取得する
+static char *GetNetWorkDeviceGuid(const char *, char *, DWORD);
+static HANDLE tap = INVALID_HANDLE_VALUE;
+static HANDLE read_event, write_event, stop_event;
 
-static HANDLE	np2net_hTap = INVALID_HANDLE_VALUE; // TAPデバイスの読み書きハンドル
-static HANDLE	np2net_hThreadR = NULL; // Read用スレッド
-static HANDLE	np2net_hThreadW = NULL; // Write用スレッド
-static HANDLE	np2net_thread_eventhandle = INVALID_HANDLE_VALUE; // 送受信要求用
+static int set_media_status(ULONG status) {
+	DWORD bytes;
+	OVERLAPPED op = {0};
+	op.hEvent = read_event;
+	ResetEvent(op.hEvent);
+	if (DeviceIoControl(tap, TAP_IOCTL_SET_MEDIA_STATUS, &status, sizeof(status), &status,
+	                    sizeof(status), &bytes, &op))
+		return 1;
+	return GetLastError() == ERROR_IO_PENDING && GetOverlappedResult(tap, &op, &bytes, TRUE);
+}
+
+static int open_device(void) {
+	char name[MAX_PATH * 3] = "TAP1";
+	char guid[MAX_PATH];
+	char path[MAX_PATH + 32];
+	if (*tap_name) {
+#if defined(_UNICODE) && !defined(USE_SDL)
+		codecnv_ucs2toutf8(name, sizeof(name), (const UINT16 *)tap_name, -1);
 #else
-
-// for Linux
-static int	np2net_hTap = -1; // TAPデバイスの読み書きハンドル
-static int			np2net_hThreadE = 0; // Thread Running Flag
-static pthread_t	np2net_hThreadR = NULL; // Read用スレッド
-static pthread_t	np2net_hThreadW = NULL; // Write用スレッド
-static pthread_t	np2net_thread_eventhandle = 0; // 送受信要求用
-#endif // defined(_WINDOWS)
-
-static UINT8	np2net_membuf[NET_ARYLEN][NET_BUFLEN]; // 送信用バッファ
-static int		np2net_membuflen[NET_ARYLEN]; // 送信用バッファにあるデータの長さ
-static int		np2net_membuf_readpos = 0; // バッファ読み取り位置
-static int		np2net_membuf_writepos = 0; // バッファ書き込み位置
-
-static int		np2net_pmm = 0; // CPU負荷低減モード（通信は若干遅くなると思われる）
-static int		np2net_highspeedmode = 0; // 高速送受信モード
-static UINT32		np2net_highspeeddatacount = 0; // 送受信データ数カウンタ
-
-#if defined(_WINDOWS)
-static BOOL np2net_cs_initialized = 0; // np2net クリティカルセクション 初期化済みフラグ
-static CRITICAL_SECTION	np2net_cs = {0}; // np2net クリティカルセクション
-static void np2net_cs_Initialize(){
-	if(!np2net_cs_initialized){
-		InitializeCriticalSection(&np2net_cs);
-		np2net_thread_eventhandle = CreateEvent(NULL, FALSE, FALSE, NULL);
-		np2net_cs_initialized = TRUE;
+		strcpy(name, tap_name);
+#endif
 	}
+	if (!GetNetWorkDeviceGuid(name, guid, sizeof(guid)))
+		return 0;
+	sprintf(path, DEVICE_PATH_FMT, guid);
+	tap = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
+	                  FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, NULL);
+	if (tap == INVALID_HANDLE_VALUE)
+		return 0;
+	read_event = CreateEvent(NULL, TRUE, FALSE, NULL);
+	write_event = CreateEvent(NULL, TRUE, FALSE, NULL);
+	stop_event = CreateEvent(NULL, TRUE, FALSE, NULL);
+	return read_event && write_event && stop_event && set_media_status(TRUE);
 }
-static void np2net_cs_Finalize(){
-	if(np2net_cs_initialized){
-		DeleteCriticalSection(&np2net_cs);
-		CloseHandle(np2net_thread_eventhandle);
-		np2net_cs_initialized = FALSE;
-	}
-}
-void np2net_cs_EnterCriticalSection(){
-	if(np2net_cs_initialized){
-		EnterCriticalSection(&np2net_cs);
-	}
-}
-void np2net_cs_LeaveCriticalSection(){
-	if(np2net_cs_initialized){
-		LeaveCriticalSection(&np2net_cs);
-	}
-}
-#endif // defined(_WINDOWS)
 
-#if defined(_WINDOWS)
-// パケットデータを TAP へ書き出す
-static int doWriteTap(HANDLE hTap, const UCHAR *pSendBuf, DWORD len, OVERLAPPED *ovl)
-{
-	DWORD dwWriteLen;
-
-	np2net_cs_EnterCriticalSection();
-	if (!WriteFile(hTap, pSendBuf, len, &dwWriteLen, ovl)) {
-		DWORD err = GetLastError();
-		np2net_cs_LeaveCriticalSection();
-		if (err == ERROR_IO_PENDING) {
-			DWORD beginTime = GETTICK();
-			int cancel = 0;
-			// 完了待ち
-			while(1){
-				if (WaitForSingleObject(ovl->hEvent, 1000) == WAIT_OBJECT_0){
-					BOOL result;
-					np2net_cs_EnterCriticalSection();
-					result = GetOverlappedResult(np2net_hTap, ovl, &dwWriteLen, FALSE);
-					err = GetLastError();
-					np2net_cs_LeaveCriticalSection();
-					if(cancel){
-						dwWriteLen = len; // 書けたことにする
-					}
-					if(result) break;
-					if (err != ERROR_IO_INCOMPLETE) {
-						break;
-					}
-				}
-				if(!cancel && GETTICK() - beginTime > 3000){
-					//CancelIoEx(np2net_hTap, ovl); // 秒単位で終わらないのはおかしいのでキャンセル
-					cancel = 1;
-				}
-				if(np2net_hThreadexit){
-					break;
-				}
-				//if(((np2net_membuf_writepos - np2net_membuf_readpos) & (NET_ARYLEN - 1)) < NET_ARYLEN/4){
-					Sleep(0);
-				//}else{
-				//	Sleep(1);
-				//}
-			}
-			if(dwWriteLen==0){
-				return 1;
-			}
-		} else {
-			TRACEOUT(("LGY-98: WriteFile err=0x%08X¥n", err));
-			return -1;
-		}
-	}else{
-		np2net_cs_LeaveCriticalSection();
+static void close_device(void) {
+	if (tap != INVALID_HANDLE_VALUE) {
+		if (read_event)
+			set_media_status(FALSE);
+		CloseHandle(tap);
+		tap = INVALID_HANDLE_VALUE;
 	}
-	//TRACEOUT(("LGY-98: send %u bytes¥n", dwWriteLen));
-	return 0;
+	if (read_event)
+		CloseHandle(read_event);
+	if (write_event)
+		CloseHandle(write_event);
+	if (stop_event)
+		CloseHandle(stop_event);
+	read_event = write_event = stop_event = NULL;
 }
-#else
 
-// for Linux
-// パケットデータを TAP へ書き出す
-static int doWriteTap(int hTap, const UINT8 *pSendBuf, UINT32 len)
-{
-	#define ETHERDATALEN_MIN 46
-	UINT32 dwWriteLen;
-
-	if ((dwWriteLen = write(hTap, pSendBuf, len)) == -1) {
-		TRACEOUT(("LGY-98: WriteFile err"));
+static int transfer(int sending, UINT8 *data, int size) {
+	OVERLAPPED op = {0};
+	DWORD bytes = 0;
+	HANDLE events[2];
+	BOOL done;
+	op.hEvent = sending ? write_event : read_event;
+	ResetEvent(op.hEvent);
+	done =
+	    sending ? WriteFile(tap, data, size, &bytes, &op) : ReadFile(tap, data, size, &bytes, &op);
+	if (done)
+		return (int)bytes;
+	if (GetLastError() != ERROR_IO_PENDING)
+		return -1;
+	events[0] = stop_event;
+	events[1] = op.hEvent;
+	if (WaitForMultipleObjects(2, events, FALSE, sending ? 3000 : INFINITE) != WAIT_OBJECT_0 + 1) {
+		/* Cancel from the issuing thread and keep its buffer alive through completion. */
+		CancelIo(tap);
+		GetOverlappedResult(tap, &op, &bytes, TRUE);
 		return -1;
 	}
-	//TRACEOUT(("LGY-98: send %u bytes\n", dwWriteLen));
-	return 0;
-}
-
-#endif // defined(_WINDOWS)
-
-// パケットデータをバッファに送る（実際の送信はnp2net_ThreadFuncW内で行われる）
-static int sendDataToBuffer(const UINT8 *pSendBuf, UINT32 len){
-	if(len > NET_BUFLEN){
-		TRACEOUT(("LGY-98: too large packet!! %d bytes", len));
-		return 1;
-	}
-	if(np2net_membuf_readpos==(np2net_membuf_writepos+1)%NET_ARYLEN){
-		np2net_highspeedmode = 1;
-		TRACEOUT(("LGY-98: buffer full"));
-		while(np2net_membuf_readpos==(np2net_membuf_writepos+1)%NET_ARYLEN){
-			//Sleep(0); // バッファがいっぱいなので待つ
-			return 1; // バッファがいっぱいなので捨てる
-		}
-	}
-	if(NET_BUFLEN < len){
-		return 1; // 巨大パケット（？）は捨てる
-	}
-	memcpy(np2net_membuf[np2net_membuf_writepos], pSendBuf, len);
-	np2net_membuflen[np2net_membuf_writepos] = len;
-	np2net_membuf_writepos = (np2net_membuf_writepos+1)%NET_ARYLEN;
-#if defined(_WINDOWS)
-	SetEvent(np2net_thread_eventhandle);
-#endif
-	return 0;
-}
-
-// パケット送信時に呼ばれる（デフォルト処理）
-static void np2net_default_send_packet(const UINT8 *buf, int size)
-{
-	sendDataToBuffer(buf, size);
-}
-// パケット受信時に呼ばれる（デフォルト処理）
-static void np2net_default_recieve_packet(const UINT8 *buf, int size)
-{
-	// 何もしない
-}
-
-#if defined(_WINDOWS)
-//  非同期で通信してみる（Write）
-static unsigned int __stdcall np2net_ThreadFuncW(LPVOID vdParam) {
-	HANDLE hEvent = NULL;
-	OVERLAPPED ovl;
-
-	// OVERLAPPED非同期書き込み準備
-	memset(&ovl, 0, sizeof(OVERLAPPED));
-	ovl.hEvent = hEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
-	if (hEvent == NULL) return 0;
-	ovl.Offset = 0;
-	ovl.OffsetHigh = 0;
-
-	while (WaitForSingleObject(np2net_thread_eventhandle, INFINITE) == WAIT_OBJECT_0)
-	{
-		if (np2net_hThreadexit) break;
-		while (np2net_membuf_readpos != np2net_membuf_writepos)
-		{
-			if (np2net_hThreadexit) break;
-			doWriteTap(np2net_hTap, (UCHAR*)(np2net_membuf[np2net_membuf_readpos]), np2net_membuflen[np2net_membuf_readpos], &ovl);
-			np2net_membuf_readpos = (np2net_membuf_readpos + 1) % NET_ARYLEN;
-		}
-	}
-	CloseHandle(hEvent);
-	hEvent = NULL;
-	return 0;
-}
-//  非同期で通信してみる（Read）
-static unsigned int __stdcall np2net_ThreadFuncR(LPVOID vdParam) {
-	HANDLE hEvent = NULL;
-	DWORD dwLen;
-	OVERLAPPED ovl;
-	int nodatacount = 0;
-	int sleepcount = 0;
-	int timediff = 0;
-	CHAR* np2net_Buf = (CHAR*)malloc(NET_BUFLEN);
-	if (!np2net_Buf) {
-		return 0;
-	}
-
-	// OVERLAPPED非同期読み取り準備
-	memset(&ovl, 0, sizeof(OVERLAPPED));
-	ovl.hEvent = hEvent = CreateEvent(NULL, FALSE, FALSE, NULL);
-	if (hEvent == NULL) {
-		free(np2net_Buf);
-		return 0;
-	}
-	ovl.Offset = 0;
-	ovl.OffsetHigh = 0;
- 
-	while (!np2net_hThreadexit) {
-		np2net_cs_EnterCriticalSection();
-		if (!ReadFile(np2net_hTap, np2net_Buf, NET_BUFLEN, &dwLen, &ovl)) {
-			DWORD err = GetLastError();
-			np2net_cs_LeaveCriticalSection();
-			if (err == ERROR_IO_PENDING) {
-				// 読み取り待ち
-				while(1){
-					if (WaitForSingleObject(ovl.hEvent, 1000) == WAIT_OBJECT_0){
-						BOOL result;
-						np2net_cs_EnterCriticalSection();
-						result = GetOverlappedResult(np2net_hTap, &ovl, &dwLen, FALSE);
-						err = GetLastError();
-						np2net_cs_LeaveCriticalSection();
-						if(result) break;
-						if (err != ERROR_IO_INCOMPLETE) {
-							break;
-						}
-					}
-					if(np2net_hThreadexit){
-						break;
-					}
-					Sleep(0);
-				}
-				if(dwLen>0){
-					//TRACEOUT(("LGY-98: recieve %u bytes¥n", dwLen));
-					np2net.recieve_packet((UINT8*)np2net_Buf, dwLen); // 受信できたので通知する
-				}
-			} else {
-				// 読み取りエラー
-				printf("TAP-Win32: ReadFile err=0x%08X\n", err);
-				//CloseHandle(hTap);
-				//return -1;
-				Sleep(1);
-			}
-		} else {
-			np2net_cs_LeaveCriticalSection();
-			// 読み取り成功
-			if(dwLen>0){
-				//TRACEOUT(("LGY-98: recieve %u bytes\n", dwLen));
-				np2net.recieve_packet((UINT8*)np2net_Buf, dwLen); // 受信できたので通知する
-			}else{
-				Sleep(1);
-			}
-		}
-	}
-	CloseHandle(hEvent);
-	hEvent = NULL;
-	free(np2net_Buf);
-	return 0;
+	return GetOverlappedResult(tap, &op, &bytes, FALSE) ? (int)bytes : -1;
 }
 #else
+static int tap = -1;
 
-// for Linux
-//  非同期で通信してみる（Write）
-static void* np2net_ThreadFuncW(void *thdata) {
-	while (!np2net_hThreadexit) {
-		if(np2net.recieve_packet != np2net_default_recieve_packet){
-			if(np2net_membuf_readpos!=np2net_membuf_writepos){
-				doWriteTap(np2net_hTap, np2net_membuf[np2net_membuf_readpos], np2net_membuflen[np2net_membuf_readpos]);
-				np2net_membuf_readpos = (np2net_membuf_readpos+1)%NET_ARYLEN;
-			}else{
-				sched_yield();
-			}
-		}else{
-			sleep(1000);
-		}
-	}
-	return (void*) NULL;
-}
-//  非同期で通信してみる（Read）
-static void* np2net_ThreadFuncR(void *thdata) {
-	UINT32 dwLen;
-	UINT8 np2net_Buf[NET_BUFLEN];
-
-	while (!np2net_hThreadexit) {
-		if ((dwLen = read(np2net_hTap, np2net_Buf, NET_BUFLEN)) < 0) {
-			// 読み取りエラー
-			printf("TAP-Win32: ReadFile err");
-			sched_yield();
-		} else {
-			// 読み取り成功
-			if(dwLen>0){
-				//TRACEOUT(("LGY-98: recieve %u bytes\n", dwLen));
-				np2net.recieve_packet((UINT8*)np2net_Buf, dwLen); // 受信できたので通知する
-				np2net_highspeeddatacount += dwLen;
-			}else{
-				sched_yield();
-			}
-		}
-	}
-	return (void*) NULL;
-}
-
-#endif // defined(_WINDOWS)
-
-//  TAPデバイスを閉じる
-static void np2net_closeTAP(){
-#if defined(_WINDOWS)
-	ULONG status = FALSE;
-	DWORD dwLen;
-    if (np2net_hTap != INVALID_HANDLE_VALUE) {
-		if(np2net_hThreadR){
-			np2net_hThreadexit = 1;
-			SetEvent(np2net_thread_eventhandle);
-			if(WaitForSingleObject(np2net_hThreadR, 10000) == WAIT_TIMEOUT){
-				TerminateThread(np2net_hThreadR, 0);
-			}
-			if(WaitForSingleObject(np2net_hThreadW, 10000) == WAIT_TIMEOUT){
-				TerminateThread(np2net_hThreadW, 0);
-			}
-			np2net_membuf_readpos = np2net_membuf_writepos;
-			np2net_hThreadexit = 0;
-			CloseHandle(np2net_hThreadR);
-			CloseHandle(np2net_hThreadW);
-			np2net_hThreadR = NULL;
-			np2net_hThreadW = NULL;
-		}
-		
-		// TAP デバイスを非アクティブに
-		status = FALSE;
-		if (!DeviceIoControl(np2net_hTap,TAP_IOCTL_SET_MEDIA_STATUS,
-					&status, sizeof(status), &status, sizeof(status),
-					&dwLen, NULL)) {
-			TRACEOUT(("LGY-98: TAP_IOCTL_SET_MEDIA_STATUS err"));
-		}
- 
-		CloseHandle(np2net_hTap);
-		TRACEOUT(("LGY-98: TAP is closed"));
-		np2net_hTap = INVALID_HANDLE_VALUE;
-    }
-#else
-    if (np2net_hTap >= 0) {
-		if(np2net_hThreadE){
-			np2net_hThreadexit = 1;
-			pthread_join(np2net_hThreadR , NULL);
-			pthread_join(np2net_hThreadW , NULL);
-			np2net_membuf_readpos = np2net_membuf_writepos;
-			np2net_hThreadexit = 0;
-			np2net_hThreadR = NULL;
-			np2net_hThreadW = NULL;
-			np2net_hThreadE = 0;
-		}
-        close(np2net_hTap);
-		np2net_hTap = -1;
-		TRACEOUT(("LGY-98: TAP is closed"));
-    }
-#endif // defined(_WINDOWS)
-}
-//  TAPデバイスを開く
-static int np2net_openTAP(const char* tapname){
-#if defined(_WINDOWS)
-	unsigned int dwID;
-	DWORD dwLen;
-	ULONG status = TRUE;
-	char Buf[2048];
-	char DevicePath[256];
-	char TAPname[MAX_PATH] = "TAP1";
-	wchar_t wDevicePath[256];
-
-	if(*tapname){
-		strcpy(TAPname, tapname);
-	}
-
-	np2net_closeTAP();
-
-	// 指定された表示名から TAP の GUID を得る
-	if (!GetNetWorkDeviceGuid(TAPname, Buf, 2048)) {
-		TRACEOUT(("LGY-98: [%s] GUID is not found\n", TAPname));
-		return 1;
-	}
-	TRACEOUT(("LGY-98: [%s] GUID = %s\n", TAPname, Buf));
-	sprintf(DevicePath, DEVICE_PATH_FMT, Buf);
-
-	// TAP デバイスを開く
-	codecnv_utf8toucs2(wDevicePath, MAX_PATH, DevicePath, -1);
-	np2net_hTap = CreateFileW(wDevicePath, GENERIC_READ | GENERIC_WRITE,
-		0, 0, OPEN_EXISTING,
-		FILE_ATTRIBUTE_SYSTEM | FILE_FLAG_OVERLAPPED, 0);
- 
-	if (np2net_hTap == INVALID_HANDLE_VALUE) {
-		DWORD err = GetLastError();
-		TRACEOUT(("LGY-98: Failed to open [%s] error:%d", DevicePath, err));
-		return 2;
-	}
-
-	TRACEOUT(("LGY-98: TAP is opened"));
-	
-	// TAP デバイスをアクティブに
-	status = TRUE;
-	if (!DeviceIoControl(np2net_hTap,TAP_IOCTL_SET_MEDIA_STATUS,
-				&status, sizeof(status), &status, sizeof(status),
-				&dwLen, NULL)) {
-		TRACEOUT(("LGY-98: TAP_IOCTL_SET_MEDIA_STATUS err"));
-		np2net_closeTAP();
-		return 3;
-	}
- 
-	np2net_hThreadR = (HANDLE)_beginthreadex(NULL , 0 , np2net_ThreadFuncR  , NULL , 0 , &dwID);
-	np2net_hThreadW = (HANDLE)_beginthreadex(NULL , 0 , np2net_ThreadFuncW , NULL , 0 , &dwID);
+static int open_device(void) {
+#if defined(__APPLE__) || defined(__FreeBSD__)
+	tap = open("/dev/tap0", O_RDWR | O_NONBLOCK);
+	return tap >= 0;
 #else
 	struct ifreq ifr;
-#if defined(__APPLE__) || defined(__FreeBSD__)
-	np2net_hTap = open("/dev/tap0", O_RDWR);
-#else
-	np2net_hTap = open("/dev/net/tun", O_RDWR);
-#endif
-	if(np2net_hTap < 0){
-#if defined(__APPLE__) || defined(__FreeBSD__)
-		TRACEOUT(("LGY-98: Failed to open [%s]", "/dev/tap0"));
-#else
-		TRACEOUT(("LGY-98: Failed to open [%s]", "/dev/net/tun"));
-#endif
-		return 2;
-	}
+	tap = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
+	if (tap < 0)
+		return 0;
 	memset(&ifr, 0, sizeof(ifr));
-
-#if ! (defined(__APPLE__) || defined(__FreeBSD__))
 	ifr.ifr_flags = IFF_TAP | IFF_NO_PI;
 	strcpy(ifr.ifr_name, "tap%d");
-	
-	if (ioctl(np2net_hTap, TUNSETIFF, (void *)&ifr) < 0) {
-		TRACEOUT(("LGY-98: TUNSETIFF err"));
-		np2net_closeTAP();
-		return 3;
-	}
+	return ioctl(tap, TUNSETIFF, &ifr) == 0;
 #endif
-	if(pthread_create(&np2net_hThreadR , NULL , np2net_ThreadFuncR , NULL) != 0){
-		TRACEOUT(("LGY-98: thread_create(READ) err"));
-		np2net_closeTAP();
-		return 3;
-	}
-	if(pthread_create(&np2net_hThreadW , NULL , np2net_ThreadFuncW , NULL) != 0){
-		TRACEOUT(("LGY-98: thread_create(WRITE) err"));
-		np2net_closeTAP();
-		return 3;
-	}
-
-	TRACEOUT(("LGY-98: TAP is opened"));
-#endif // defined(_WINDOWS)
-	return 0;
 }
 
-// NP2起動時の処理
-void np2net_init(void)
-{
-#if defined(_WINDOWS)
-	np2net_cs_Initialize();
-#endif // defined(NP2_WIN)
+static void close_device(void) {
+	if (tap >= 0)
+		close(tap);
+	tap = -1;
+}
 
-	memset(np2net_tapName, 0, sizeof(np2net_tapName));
-	np2net.send_packet = np2net_default_send_packet;
-	np2net.recieve_packet = np2net_default_recieve_packet;
-}
-// リセット時に呼ばれる？
-void np2net_reset(const NP2CFG *pConfig){
-	strcpy(np2net_tapName, pConfig->np2nettap);
-	if(pConfig->uselgy98){ // XXX: 使われていないならTAPデバイスはオープンしない
-		np2net_openTAP(np2net_tapName);
+static int transfer(int sending, UINT8 *data, int size) {
+	struct pollfd fd;
+	fd.fd = tap;
+	fd.events = sending ? POLLOUT : POLLIN;
+	while (!SDL_GetAtomicInt(&stopping)) {
+		int ready = poll(&fd, 1, 50);
+		ssize_t bytes;
+		if (!ready || (ready < 0 && errno == EINTR))
+			continue;
+		if (ready < 0 || !(fd.revents & fd.events))
+			return -1;
+		bytes = sending ? write(tap, data, size) : read(tap, data, size);
+		if (bytes < 0 && (errno == EAGAIN || errno == EINTR))
+			continue;
+		return (int)bytes;
 	}
+	return -1;
 }
-// リセット時に呼ばれる？（np2net_resetより後・iocore_attach〜が使える）
-void np2net_bind(void){
-}
-// NP2終了時の処理
-void np2net_shutdown(void)
-{
-	np2net_hThreadexit = 1;
-#if defined(_WINDOWS)
-	SetEvent(np2net_thread_eventhandle);
 #endif
-	np2net_closeTAP();
 
+static void send_packet(const UINT8 *data, int size) {
+	int slot;
+	if (!available || SDL_GetAtomicInt(&stopping) || size <= 0 || size > NET_BUFLEN ||
+	    !NP2_WaitQueue_RingInt_Shift(available, &slot))
+		return;
+	memcpy(packets[slot].data, data, size);
+	packets[slot].size = size;
+	if (!NP2_WaitQueue_RingInt_Append(pending, slot))
+		NP2_WaitQueue_RingInt_Append(available, slot);
+}
+
+static void discard_packet(const UINT8 *data, int size) {
+	(void)data;
+	(void)size;
+}
+
+static void wake_workers(void) {
+	if (pending)
+		NP2_WaitQueue_Close(pending);
+#if defined(_WINDOWS)
+	if (stop_event)
+		SetEvent(stop_event);
+#endif
+}
+
+static void transfer_failed(const char *operation) {
+	if (!SDL_SetAtomicInt(&stopping, 1)) {
+		fprintf(stderr, "TAP network %s failed\n", operation);
+		wake_workers();
+	}
+}
+
+static void *write_packets(void *arg) {
+	int slot;
+	(void)arg;
+	while (NP2_WaitQueue_RingInt_Shift_Wait(pending, &slot)) {
+		if (SDL_GetAtomicInt(&stopping))
+			break;
+		if (transfer(1, packets[slot].data, packets[slot].size) != packets[slot].size) {
+			transfer_failed("write");
+			break;
+		}
+		NP2_WaitQueue_RingInt_Append(available, slot);
+	}
+	return NULL;
+}
+
+static void *read_packets(void *arg) {
+	Packet *packet = NULL;
+	(void)arg;
+	while (!SDL_GetAtomicInt(&stopping)) {
+		if (!packet)
+			packet = malloc(sizeof(*packet));
+		if (!packet) {
+			transfer_failed("buffer allocation");
+			break;
+		}
+		packet->size = transfer(0, packet->data, sizeof(packet->data));
+		if (SDL_GetAtomicInt(&stopping))
+			break;
+		if (packet->size <= 0) {
+			transfer_failed("read");
+			break;
+		}
+		/* A full queue drops this frame and reuses its storage. */
+		if (NP2_WaitQueue_Append(received, packet))
+			packet = NULL;
+	}
+	free(packet);
+	return NULL;
+}
+
+/* Only the emulation thread may update the NIC registers and raise interrupts. */
+void np2net_poll(void) {
+	void *item;
+	if (received && NP2_WaitQueue_Shift(received, &item)) {
+		Packet *packet = item;
+		np2net.recieve_packet(packet->data, packet->size);
+		free(packet);
+	}
+}
+
+static void stop_workers(void) {
+	SDL_SetAtomicInt(&stopping, 1);
+	wake_workers();
+	NP2_Thread_Wait(&reader, NULL);
+	NP2_Thread_Wait(&writer, NULL);
+	NP2_WaitQueue_Destroy(received);
+	NP2_WaitQueue_Destroy(pending);
+	NP2_WaitQueue_Destroy(available);
+	received = pending = available = NULL;
+	close_device();
+}
+
+void np2net_init(void) {
+	np2net.send_packet = send_packet;
+	np2net.recieve_packet = discard_packet;
+}
+
+void np2net_reset(const NP2CFG *config) {
+	stop_workers();
+#if defined(SUPPORT_LGY98)
+	tap_enabled = config->uselgy98;
+#endif
+	memcpy(tap_name, config->np2nettap, sizeof(tap_name));
+	tap_name[MAX_PATH - 1] = 0;
+}
+
+void np2net_bind(void) {
+	int i;
+	if (!tap_enabled || reader)
+		return;
+	if (!open_device()) {
+		fprintf(stderr, "Cannot open TAP network device\n");
+		stop_workers();
+		return;
+	}
+	available = NP2_WaitQueue_RingInt_Create(NET_ARYLEN);
+	pending = NP2_WaitQueue_RingInt_Create(NET_ARYLEN);
+	received = NP2_WaitQueue_Ring_Create(NET_ARYLEN);
+	if (!available || !pending || !received)
+		goto failed;
+	for (i = 0; i < NET_ARYLEN; i++)
+		NP2_WaitQueue_RingInt_Append(available, i);
+	SDL_SetAtomicInt(&stopping, 0);
+	if (NP2_Thread_Create(&writer, write_packets, NULL) &&
+	    NP2_Thread_Create(&reader, read_packets, NULL))
+		return;
+failed:
+	fprintf(stderr, "Cannot initialize TAP network workers\n");
+	stop_workers();
+}
+
+void np2net_shutdown(void) {
+	stop_workers();
 #ifdef SUPPORT_LGY98
 	lgy98_shutdown();
 #endif
-#if defined(_WINDOWS)
-	np2net_cs_Finalize();
-#endif
-
 }
 
 #if defined(_WINDOWS)
 // 参考文献: http://dsas.blog.klab.org/archives/51012690.html
 
 // ネットワークデバイス表示名からデバイス GUID 文字列を検索
-static char *GetNetWorkDeviceGuid(const char *pDisplayName, char *pszBuf, DWORD cbBuf)
-{
-  const wchar_t *SUBKEY = L"SYSTEM\\CurrentControlSet\\Control\\Network";
- 
+static char *GetNetWorkDeviceGuid(const char *pDisplayName, char *pszBuf, DWORD cbBuf) {
+	const wchar_t *SUBKEY = L"SYSTEM\\CurrentControlSet\\Control\\Network";
+
 #define BUFSZ 256
-  // HKLM\SYSTEM\\CurrentControlSet\\Control\\Network\{id1]\{id2}\Connection\Name が
-  // ネットワークデバイス名（ユニーク）の格納されたエントリであり、
-  // {id2} がこのデバイスの GUID である
- 
-  HKEY hKey1, hKey2, hKey3;
-  LONG nResult;
-  DWORD dwIdx1, dwIdx2;
-  char szData[64];
-  wchar_t *pKeyName1, *pKeyName2, *pKeyName3, *pKeyName4;
+	// HKLM\SYSTEM\\CurrentControlSet\\Control\\Network\{id1]\{id2}\Connection\Name が
+	// ネットワークデバイス名（ユニーク）の格納されたエントリであり、
+	// {id2} がこのデバイスの GUID である
 
-  DWORD dwSize, dwType = REG_SZ;
-  BOOL bDone = FALSE;
-  FILETIME ft;
+	HKEY hKey1, hKey2, hKey3;
+	LONG nResult;
+	DWORD dwIdx1, dwIdx2;
+	wchar_t szData[MAX_PATH];
+	wchar_t displayName[MAX_PATH];
+	wchar_t pKeyName1[BUFSZ], pKeyName2[BUFSZ], pKeyName3[BUFSZ], pKeyName4[BUFSZ];
 
-  hKey1 = hKey2 = hKey3 = NULL;
-  pKeyName1 = pKeyName2 = pKeyName3 = pKeyName4 = NULL;
- 
-  // 主キーのオープン
-  nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE, SUBKEY, 0, KEY_READ, &hKey1);
-  if (nResult != ERROR_SUCCESS) {
-    return NULL;
-  }
-  pKeyName1 = (wchar_t*)malloc(sizeof(wchar_t)*BUFSZ);
-  pKeyName2 = (wchar_t*)malloc(sizeof(wchar_t)*BUFSZ);
-  pKeyName3 = (wchar_t*)malloc(sizeof(wchar_t)*BUFSZ);
-  pKeyName4 = (wchar_t*)malloc(sizeof(wchar_t)*BUFSZ);
- 
-  dwIdx1 = 0;
-  while (bDone != TRUE) { // {id1} を列挙するループ
- 
-    dwSize = BUFSZ;
-    nResult = RegEnumKeyExW(hKey1, dwIdx1++, pKeyName1,
-                          &dwSize, NULL, NULL, NULL, &ft);
-    if (nResult == ERROR_NO_MORE_ITEMS) {
-      break;
-    }
- 
-    // SUBKEY\{id1} キーをオープン
-    swprintf(pKeyName2, BUFSZ, L"%ls\\%ls", SUBKEY, pKeyName1);
-    nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE, pKeyName2,
-                          0, KEY_READ, &hKey2);
-    if (nResult != ERROR_SUCCESS) {
-      continue;
-    }
-    dwIdx2 = 0;
-    while (1) { // {id2} を列挙するループ
-      dwSize = BUFSZ;
-      nResult = RegEnumKeyExW(hKey2, dwIdx2++, pKeyName3,
-                          &dwSize, NULL, NULL, NULL, &ft);
-      if (nResult == ERROR_NO_MORE_ITEMS) {
-        break;
-      }
- 
-      if (nResult != ERROR_SUCCESS) {
-        continue;
-      }
- 
-      // SUBKEY\{id1}\{id2]\Connection キーをオープン
-      swprintf(pKeyName4, BUFSZ, L"%ls\\%ls\\%ls",
-                      pKeyName2, pKeyName3, L"Connection");
-      nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                      pKeyName4, 0, KEY_READ, &hKey3);
-      if (nResult != ERROR_SUCCESS) {
-        continue;
-      }
- 
-      // SUBKEY\{id1}\{id2]\Connection\Name 値を取得
-      dwSize = sizeof(szData);
-      nResult = RegQueryValueExW(hKey3, L"Name",
-                      0, &dwType, (LPBYTE)szData, &dwSize);
- 
-      if (nResult == ERROR_SUCCESS) {
-        if (stricmp(szData, pDisplayName) == 0) {
-          codecnv_ucs2toutf8(pszBuf, MAX_PATH, pKeyName3, -1);
-          bDone = TRUE;
-          break;
-        }
-      }
-      RegCloseKey(hKey3);
-      hKey3 = NULL;
-    }
-    RegCloseKey(hKey2);
-    hKey2 = NULL;
-  }
- 
-  if (hKey1) { RegCloseKey(hKey1); }
-  if (hKey2) { RegCloseKey(hKey2); }
-  if (hKey3) { RegCloseKey(hKey3); }
- 
-  if (pKeyName1) { free(pKeyName1); }
-  if (pKeyName2) { free(pKeyName2); }
-  if (pKeyName3) { free(pKeyName3); }
-  if (pKeyName4) { free(pKeyName4); }
- 
-  // GUID を発見できず
-  if (bDone != TRUE) {
-    return NULL;
-  }
-  return pszBuf;
+	DWORD dwSize, dwType = REG_SZ;
+	BOOL bDone = FALSE;
+	FILETIME ft;
+
+	if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, pDisplayName, -1, displayName,
+	                         MAX_PATH))
+		return NULL;
+	hKey1 = hKey2 = hKey3 = NULL;
+
+	// 主キーのオープン
+	nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE, SUBKEY, 0, KEY_READ, &hKey1);
+	if (nResult != ERROR_SUCCESS) {
+		return NULL;
+	}
+	dwIdx1 = 0;
+	while (bDone != TRUE) { // {id1} を列挙するループ
+
+		dwSize = BUFSZ;
+		nResult = RegEnumKeyExW(hKey1, dwIdx1++, pKeyName1, &dwSize, NULL, NULL, NULL, &ft);
+		if (nResult == ERROR_NO_MORE_ITEMS) {
+			break;
+		}
+		if (nResult != ERROR_SUCCESS)
+			continue;
+
+		// SUBKEY\{id1} キーをオープン
+		swprintf(pKeyName2, BUFSZ, L"%ls\\%ls", SUBKEY, pKeyName1);
+		nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE, pKeyName2, 0, KEY_READ, &hKey2);
+		if (nResult != ERROR_SUCCESS) {
+			continue;
+		}
+		dwIdx2 = 0;
+		while (1) { // {id2} を列挙するループ
+			dwSize = BUFSZ;
+			nResult = RegEnumKeyExW(hKey2, dwIdx2++, pKeyName3, &dwSize, NULL, NULL, NULL, &ft);
+			if (nResult == ERROR_NO_MORE_ITEMS) {
+				break;
+			}
+
+			if (nResult != ERROR_SUCCESS) {
+				continue;
+			}
+
+			// SUBKEY\{id1}\{id2]\Connection キーをオープン
+			swprintf(pKeyName4, BUFSZ, L"%ls\\%ls\\%ls", pKeyName2, pKeyName3, L"Connection");
+			nResult = RegOpenKeyExW(HKEY_LOCAL_MACHINE, pKeyName4, 0, KEY_READ, &hKey3);
+			if (nResult != ERROR_SUCCESS) {
+				continue;
+			}
+
+			// SUBKEY\{id1}\{id2]\Connection\Name 値を取得
+			dwSize = sizeof(szData);
+			nResult = RegQueryValueExW(hKey3, L"Name", 0, &dwType, (LPBYTE)szData, &dwSize);
+
+			if (nResult == ERROR_SUCCESS) {
+				szData[MAX_PATH - 1] = 0;
+				if (dwType == REG_SZ && _wcsicmp(szData, displayName) == 0) {
+					codecnv_ucs2toutf8(pszBuf, cbBuf, (const UINT16 *)pKeyName3, -1);
+					bDone = TRUE;
+					break;
+				}
+			}
+			RegCloseKey(hKey3);
+			hKey3 = NULL;
+		}
+		RegCloseKey(hKey2);
+		hKey2 = NULL;
+	}
+
+	if (hKey1) {
+		RegCloseKey(hKey1);
+	}
+	if (hKey2) {
+		RegCloseKey(hKey2);
+	}
+	if (hKey3) {
+		RegCloseKey(hKey3);
+	}
+
+	// GUID を発見できず
+	if (bDone != TRUE) {
+		return NULL;
+	}
+	return pszBuf;
 }
 #endif // defined(NP2_WIN)
 
-#endif	/* SUPPORT_NET */
+#endif /* SUPPORT_NET */

@@ -24,6 +24,7 @@
  */
 
 #include <compiler.h>
+#include <runtime/np2_tickcount.h>
 #include <ia32/cpu.h>
 #include "ia32/ia32.mcr"
 #include <pccore.h>
@@ -1169,14 +1170,14 @@ void
 RDTSC(void)
 {
 #if defined(SUPPORT_IA32_HAXM)&&defined(_WIN32)
-	LARGE_INTEGER li = {0};
-	LARGE_INTEGER qpf;
-	QueryPerformanceCounter(&li);
-	if (QueryPerformanceFrequency(&qpf)) {
-		li.QuadPart = li.QuadPart * pccore.realclock / qpf.QuadPart;
+	UINT64 count = NP2_TickCount_GetCount();
+	UINT64 frequency = NP2_TickCount_GetFrequency();
+	if (frequency) {
+		count = (count / frequency) * pccore.realclock +
+		        (count % frequency) * pccore.realclock / frequency;
 	}
-	CPU_EDX = li.HighPart;
-	CPU_EAX = li.LowPart;
+	CPU_EDX = (UINT32)(count >> 32);
+	CPU_EAX = (UINT32)count;
 #else
 	if(np2cfg.consttsc){
 		// CPUクロックに依存しないカウンタ値にする

@@ -1,4 +1,13 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.15)
+
+# CMake loads the toolchain during project().
+if(CMAKE_HOST_WIN32 AND NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
+	if(DEFINED ENV{VCPKG_ROOT})
+		set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain")
+	elseif(DEFINED ENV{VCINSTALLDIR} AND EXISTS "$ENV{VCINSTALLDIR}/vcpkg/scripts/buildsystems/vcpkg.cmake")
+		set(CMAKE_TOOLCHAIN_FILE "$ENV{VCINSTALLDIR}/vcpkg/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain")
+	endif()
+endif()
 
 project(
 	NP2kai
@@ -59,50 +68,44 @@ if(NOT NP2kai_GIT_HASH)
 endif()
 set(NP2kai_GIT_VERSION "${NP2kai_GIT_TAG} ${NP2kai_GIT_HASH}")
 
-if(__EMSCRIPTEN__)
-	set(USE_SDL "2" CACHE STRING "SDL version to use (1, 2, or 3)" FORCE)
-	include_directories("${NP2kai_SOURCE_DIR}/platform/sdl/em" "${NP2kai_SOURCE_DIR}/platform/sdl")
-	add_definitions(-D__EMSCRIPTEN__ -DUSE_SDL=${USE_SDL})
-endif()
 
 message("*** NP2kai version is ${NP2kai_GIT_TAG} ${NP2kai_GIT_HASH}")
-
-if(MSVC_VERSION)
-	# vcpkg
-	if(DEFINED ENV{VCPKG_ROOT})
-		message("-- Found vcpkg")
-    	set(CMAKE_TOOLCHAIN_FILE $ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake CACHE STRING "")
-	else()
-		message(FATAL_ERROR "-- Not found: vcpkg")
-	endif()
-endif()
 
 # NP2kai include dirs
 list(APPEND NP2kai_common_include_dirs
 	"${NP2kai_SOURCE_DIR}/src"
 	"${NP2kai_SOURCE_DIR}/src/core"
-	"${NP2kai_SOURCE_DIR}/platform"
+	"${NP2kai_SOURCE_DIR}/platform/shared"
 )
 
 list(APPEND NP2kai_normal_include_dirs "${NP2kai_SOURCE_DIR}/src/cpu/i286c")
 
 list(APPEND NP2kai_ia32_include_dirs "${NP2kai_SOURCE_DIR}/src/cpu/i386c" "${NP2kai_SOURCE_DIR}/src/cpu/i386c/ia32")
 
-list(APPEND NP2kai_SDL_include_dirs "${NP2kai_SOURCE_DIR}/platform/sdl")
+list(APPEND NP2kai_SDL_include_dirs "${NP2kai_SOURCE_DIR}/platform/sdl/host" "${NP2kai_SOURCE_DIR}/platform/sdl")
 list(APPEND NP2kai_SDL_Windows_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/windows")
 list(APPEND NP2kai_SDL_UNIX_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/unix")
-list(APPEND NP2kai_libretro_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/libretro")
-list(APPEND NP2kai_Emscripten_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/em")
-list(APPEND NP2kai_OpenDingux_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/opendingux")
 
-list(APPEND NP2kai_Windows_include_dirs "${NP2kai_SOURCE_DIR}/platform/windows" "${NP2kai_SOURCE_DIR}/platform/windows/misc")
+list(APPEND NP2kai_Windows_include_dirs
+	"${NP2kai_SOURCE_DIR}/platform/win32"
+	"${NP2kai_SOURCE_DIR}/platform/win32/misc"
+	"${NP2kai_SOURCE_DIR}/src/common"
+	"${NP2kai_SOURCE_DIR}/src/common/generic"
+	"${NP2kai_SOURCE_DIR}/src/memory"
+	"${NP2kai_SOURCE_DIR}/src/devices/io"
+	"${NP2kai_SOURCE_DIR}/src/devices/cbus"
+	"${NP2kai_SOURCE_DIR}/src/video/vram"
+	"${NP2kai_SOURCE_DIR}/src/audio"
+)
 
 # NP2kai sources
+list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/shared/audio/playback.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/calendar.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/debug/debugsnapshot.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/keystat.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/nevent.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/pccore.c")
+list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/np2_session.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/statsave.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/core/timing.c")
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/firmware/bios/*.c")
@@ -236,48 +239,44 @@ list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386hax/*.c")
 list(APPEND NP2kai_HAXM_sources ${NP2kai_temp})
 
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/*.c")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/host/*.c")
 list(APPEND NP2kai_SDL_sources ${NP2kai_temp})
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/embed/*.c")
+file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/menu/*.c")
 list(APPEND NP2kai_SDL_sources ${NP2kai_temp})
 list(APPEND NP2kai_SDL_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/common/codecnv/textcnv.c")
 list(APPEND NP2kai_SDL_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/opl3.c")
 list(APPEND NP2kai_SDL_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/opna.c")
 list(APPEND NP2kai_SDL_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/windows/main.c")
 list(APPEND NP2kai_SDL_UNIX_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/unix/main.c")
-list(APPEND NP2kai_libretro_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/libretro/libretro.c")
-list(APPEND NP2kai_OpenDingux_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
 
 list(APPEND NP2kai_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/storage/diskimage/cd/cdd_real.c")
-#file(GLOB_RECURSE NP2kai_temp "platform/windows/*.c" "platform/windows/*.cpp")
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/*.cpp")
+#file(GLOB_RECURSE NP2kai_temp "platform/win32/*.c" "platform/win32/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/commng/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/commng/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/commng/wintab/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/commng/wintab/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/debuguty/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/debuguty/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/dialog/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/dialog/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/dialog/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/dialog/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/ext/*.cpp")
+file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/ext/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/misc/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/misc/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/resources/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/resources/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/soundmng/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/subwnd/*.cpp")
 list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/subwnd/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-list(APPEND NP2kai_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/resources/1252/np2.rc")
+list(APPEND NP2kai_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/resources/1252/np2.rc")
 
 # NP2kai definitions
-list(APPEND NP2kai_common_definitions "BIOS_IO_EMULATION" "OSLANG_UTF8" "SUPPORT_8BPP" "SUPPORT_16BPP" "SUPPORT_24BPP" "SUPPORT_32BPP" "SUPPORT_CL_GD5430" "SUPPORT_CRT15KHZ" "SUPPORT_FAST_MEMORYCHECK" "SUPPORT_FMGEN" "SUPPORT_GPIB" "SUPPORT_HRTIMER" "SUPPORT_KAI_IMAGES" "SUPPORT_LARGE_HDD" "SUPPORT_NORMALDISP" "SUPPORT_PC9861K" "SUPPORT_PX" "SUPPORT_RESUME" "SUPPORT_RS232C_FIFO" "SUPPORT_S98" "SUPPORT_EMU_SOUNDBIOS" "SUPPORT_SCSI" "SUPPORT_HOSTDRV" "SUPPORT_FDDSNDDEV" "SUPPORT_SMPU98" "SUPPORT_SOFTKBD=0" "SUPPORT_SOUND_SB16" "SUPPORT_STATSAVE=10" "SUPPORT_UTF8" "SUPPORT_V30EXT" "SUPPORT_V30ORIGINAL" "SUPPORT_VIDEOFILTER" "SUPPORT_VPCVHD" "SUPPORT_WAB" "USE_MAME" "USE_MAME_BSD" "VAEG_FIX" "VERMOUTH_LIB" "SUPPORT_PNG")
+list(APPEND NP2kai_common_definitions "BIOS_IO_EMULATION" "OSLANG_UTF8" "SUPPORT_8BPP" "SUPPORT_16BPP" "SUPPORT_24BPP" "SUPPORT_32BPP" "SUPPORT_CL_GD5430" "SUPPORT_CRT15KHZ" "SUPPORT_FAST_MEMORYCHECK" "SUPPORT_FMGEN" "SUPPORT_GPIB" "SUPPORT_HRTIMER" "SUPPORT_KAI_IMAGES" "SUPPORT_LARGE_HDD" "SUPPORT_NORMALDISP" "SUPPORT_PC9861K" "SUPPORT_PX" "SUPPORT_RESUME" "SUPPORT_RS232C_FIFO" "SUPPORT_S98" "SUPPORT_EMU_SOUNDBIOS" "SUPPORT_SCSI" "SUPPORT_HOSTDRV" "SUPPORT_SMPU98" "SUPPORT_SOFTKBD=0" "SUPPORT_SOUND_SB16" "SUPPORT_STATSAVE=10" "SUPPORT_UTF8" "SUPPORT_V30EXT" "SUPPORT_V30ORIGINAL" "SUPPORT_VIDEOFILTER" "SUPPORT_VPCVHD" "SUPPORT_WAB" "USE_MAME" "USE_MAME_BSD" "VAEG_FIX" "VERMOUTH_LIB" "SUPPORT_PNG")
 
 set(NP2kai_normal_definitions "")
 
-list(APPEND NP2kai_extra_definitions "SUPPORT_SMPU98" "SUPPORT_NVL_IMAGES" "SUPPORT_SWSEEKSND" "SUPPORT_SWWABRLYSND")
+list(APPEND NP2kai_extra_definitions "SUPPORT_SMPU98" "SUPPORT_NVL_IMAGES")
 
 list(APPEND NP2kai_ia32_definitions "CPUCORE_IA32" "IA32_PAGING_EACHSIZE" "IA32_REBOOT_ON_PANIC" "SUPPORT_CRT31KHZ" "SUPPORT_PC9801_119" "SUPPORT_PC9821" "SUPPORT_IDEIO" "SUPPORT_LARGE_MEMORY" "SUPPORT_FPU_DOSBOX2_COMPATIBLE" "SUPPORT_PEGC" "SUPPORT_VGA_MODEX" "SUPPORT_GAMEPORT" "SUPPORT_IDEIO_48BIT" "SUPPORT_FPU_SOFTFLOAT3" "SUPPORT_PCI" "USE_FPU" "USE_MMX" "USE_3DNOW" "USE_SSE" "USE_SSE2" "USE_SSE3" "USE_SSSE3" "USE_SSE4_1" "USE_SSE4_2" "USE_SSE4A" "USE_TSC" "USE_FASTPAGING" "USE_VME" "SUPPORT_MEMDBG32")
 if(WIN32)
@@ -295,19 +294,13 @@ list(APPEND NP2kai_Windows_definitions "NP2_WIN" "USE_RESOURCE_BMP" "SUPPORT_MUL
 
 # build option
 option(BUILD_I286 "Build normal(i286 older) NP2" OFF)
-option(BUILD_LIBRETRO "Build Libretro port" OFF)
 option(USE_HAXM "Use HAXM" OFF)
-option(USE_TICKCOUNT "Use TickCount" ON)
 option(USE_NETWORK "Use Network" ON)
 option(USE_ASYNCCPU "Use AsyncCPU" OFF)
 option(USE_VST3SDK "Use VST3SDK" OFF)
 
 # Platform-specific port selection
-if(EMSCRIPTEN)
-	set(BUILD_SDL ON)
-	set(BUILD_WINDOWS OFF)
-	set(USE_SDL "2" CACHE STRING "SDL version" FORCE)
-elseif(MSVC)
+if(MSVC)
 	set(BUILD_WINDOWS ON)
 	set(BUILD_SDL OFF)
 	option(BUILD_DLL "Build as DLL" ON)
@@ -349,52 +342,18 @@ endif()
 if(NOT CMAKE_BUILD_TYPE)
 	set(CMAKE_BUILD_TYPE "RelWithDebInfo")
 endif()
-# Compiler options shared by C and C++ sources.
-set(COMMON_C_FLAGS "-Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion")
-set(COMMON_CXX_FLAGS "${COMMON_C_FLAGS} -fno-sized-deallocation")
-if(NOT EMSCRIPTEN)
-set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g -Wall -DDEBUG -DTRACE ${COMMON_CXX_FLAGS}")
-set(CMAKE_CXX_FLAGS_RELEASE "-O2 -Wall -DNDEBUG ${COMMON_CXX_FLAGS}")
-set(CMAKE_CXX_FLAGS_MINSIZEREL "-Os -Wall")
-set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-Og -g -Wall -DNDEBUG")
-set(CMAKE_C_FLAGS ${COMMON_C_FLAGS})
-else()
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${COMMON_CXX_FLAGS}")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${COMMON_C_FLAGS}")
-endif()
-set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "MinSizeRel" "RelWithDebInfo")
-
-# OpenDingux options
-option(BUILD_OPENDINGUX_GCW0 "Build OpenDingux GCW0 port" OFF)
-option(BUILD_OPENDINGUX_RG350 "Build OpenDingux RG350 port" OFF)
-option(BUILD_OPENDINGUX_RS90 "Build OpenDingux RS90 port" OFF)
-
-if(EMSCRIPTEN)
-elseif(BUILD_OPENDINGUX_GCW0)
-	include("cmake/CrossOpenDinguxGCW0.cmake")
-elseif(BUILD_OPENDINGUX_RG350)
-	include("cmake/CrossOpenDinguxRG350.cmake")
-elseif(BUILD_OPENDINGUX_RS90)
-	include("cmake/CrossOpenDinguxRS90.cmake")
-endif()
-
-if(OPENDINGUX)
-	option(USE_OPENDINGUX_VGA "OpenDingux has VGA display" OFF)
-	if(USE_OPENDINGUX_VGA)
-		list(APPEND OPENDINGUX_VGA_definitions "OPENDINGUX_VGA")
-	endif()
-endif()
-
-if(NOT MSVC AND NOT BUILD_LIBRETRO AND NOT EMSCRIPTEN)
-	set(USE_SDL "3" CACHE STRING "SDL version to use (1, 2, or 3)")
+if(NOT MSVC)
+	# Compiler options shared by C and C++ sources.
+	set(COMMON_C_FLAGS "-Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion")
+	set(COMMON_CXX_FLAGS "${COMMON_C_FLAGS} -fno-sized-deallocation")
+	set(CMAKE_CXX_FLAGS_DEBUG "-O0 -g -Wall -DDEBUG -DTRACE ${COMMON_CXX_FLAGS}")
+	set(CMAKE_CXX_FLAGS_RELEASE "-O2 -Wall -DNDEBUG ${COMMON_CXX_FLAGS}")
+	set(CMAKE_CXX_FLAGS_MINSIZEREL "-Os -Wall")
+	set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-Og -g -Wall -DNDEBUG")
+	set(CMAKE_C_FLAGS ${COMMON_C_FLAGS})
 endif()
 
 # function
-if(USE_TICKCOUNT)
-	list(APPEND NP2kai_TickCount_definitions "SUPPORT_NP2_TICKCOUNT")
-	list(APPEND NP2kai_TickCount_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_tickcount.c")
-endif()
-
 if(USE_NETWORK)
 	list(APPEND NP2kai_Network_definitions "SUPPORT_NET" "SUPPORT_LGY98")
 	file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/devices/network/*.c")
@@ -402,248 +361,126 @@ if(USE_NETWORK)
 endif()
 
 if(USE_ASYNCCPU)
-	list(APPEND NP2kai_AsyncCPU_definitions "SUPPORT_ASYNC_CPU")
+	list(APPEND NP2kai_common_definitions "SUPPORT_ASYNC_CPU")
 endif()
 
+
+# math
+if(NOT NP2kai_Windows)
+	list(APPEND lib_math_libraries m)
+endif()
+
+# dynamic link
+if(NOT NP2kai_Windows)
+	list(APPEND lib_dl_libraries ${CMAKE_DL_LIBS})
+endif()
+
+find_package(SDL3 3.2 CONFIG REQUIRED)
+if(BUILD_SDL)
+	find_package(SDL3_ttf CONFIG REQUIRED)
+	list(APPEND lib_SDL_ttf_definitions "SUPPORT_SDL_TTF")
+endif()
+
+# libpng
+find_package(PNG REQUIRED)
+
+# libcdio
+pkg_check_modules(LIBCDIO libcdio)
+if(LIBCDIO_FOUND)
+	list(APPEND libcdio_definitions "SUPPORT_LIBCDIO")
+else()
+	message("-- Not found: libcdio (CD image support disabled)")
+endif()
+
+# libusb
+if(NOT MSVC_VERSION)  # temporaly
+if(USE_USB)
+	pkg_check_modules(LIBUSB_1 REQUIRED libusb-1.0)
+	list(APPEND libusb_1_definitions "SUPPORT_USB")
+endif()
+endif()
+
+# cmd-f to toggle fullscreen mode
+if(CMAKE_HOST_APPLE)
+	add_compile_definitions(CMD_F_FSTOGGLE)
+endif()
+
+# HAXM
 if(NOT CMAKE_CROSSCOMPILING)
-
-	# math
-	if(NOT NP2kai_Windows)
-		list(APPEND lib_math_libraries m)
-	endif()
-
-	# dynamic link
-	if(NOT NP2kai_Windows)
-		list(APPEND lib_dl_libraries ${CMAKE_DL_LIBS})
-	endif()
-
-	# SDL
-	if(NOT MSVC_VERSION)
-		if(USE_SDL EQUAL 3)
-  		find_package(SDL3)
-			if(SDL3_FOUND)
-				message("-- Found: SDL3 (" ${SDL3_VERSION} ")")
-			else()
-				message(FATAL_ERROR "-- Not found: SDL3")
-			endif()
-		elseif(USE_SDL EQUAL 2)
-  		find_package(SDL2 REQUIRED)
-			if(SDL2_FOUND)
-				message("-- Found: SDL2 (" ${SDL2_VERSION} ")")
-			else()
-				message(FATAL_ERROR "-- Not found: SDL2")
-			endif()
-		elseif(USE_SDL EQUAL 1)
-  		find_package(SDL REQUIRED)
-			if(SDL_FOUND)
-				message("-- Found: SDL (" ${SDL_VERSION} ")")
-			else()
-				message(FATAL_ERROR "-- Not found: SDL")
-			endif()
-		endif()
-	endif()
-
-	# SDL_ttf
-	if(NOT MSVC_VERSION)
-		if(USE_SDL EQUAL 3)
-  		find_package(SDL3_ttf)
-			if(SDL3_ttf_FOUND)
-				message("-- Found: SDL3_ttf (" ${SDL3_ttf_VERSION} ")")
-			else()
-				message("-- Not found: SDL3_ttf")
-			endif()
-		elseif(USE_SDL EQUAL 2)
-  		find_package(SDL2_ttf REQUIRED)
-			if(SDL2_ttf_FOUND)
-				message("-- Found: SDL2_ttf (" ${SDL2_ttf_VERSION} ")")
-			else()
-				message(FATAL_ERROR "-- Not found: SDL2_ttf")
-			endif()
-		elseif(USE_SDL EQUAL 1)
-  		find_package(SDL_ttf REQUIRED)
-			if(SDL_ttf_FOUND)
-				message("-- Found: SDL_ttf (" ${SDL_ttf_VERSION} ")")
-			else()
-				message(FATAL_ERROR "-- Not found: SDL_ttf")
-			endif()
+	if(NP2kai_Windows)
+		if(EXISTS "\\\\.\\HAX")
+			set(HAXM true)
 		endif()
 	else()
-		if(USE_SDL EQUAL 3)
-			find_path(SDL3_ttf_FOUND "sdl3-ttf_x86-windows" "$ENV{VCPKG_ROOT}/packages")
-			if(SDL3_ttf_FOUND)
-				message("-- Found SDL3_ttf")
-				set(SDL3_TTF_INCLUDE_DIR "$ENV{VCPKG_ROOT}/packages/sdl3-ttf_x86-windows/include/SDL3")
-				if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-					set(SDL3_TTF_LIBRARY "$ENV{VCPKG_ROOT}/packages/sdl3-ttf_x86-windows/debug/lib/SDL3_ttf.lib")
-				else()
-					set(SDL3_TTF_LIBRARY "$ENV{VCPKG_ROOT}/packages/sdl3-ttf_x86-windows/lib/SDL3_ttf.lib")
-				endif()
-			else()
-				message("-- Not found: SDL3_ttf")
-			endif()
-		elseif(USE_SDL EQUAL 2)
-			find_path(SDL2_ttf_FOUND "sdl2-ttf_x86-windows" "$ENV{VCPKG_ROOT}/packages")
-			if(SDL2_ttf_FOUND)
-				message("-- Found SDL2_ttf")
-				set(SDL2_TTF_INCLUDE_DIR "$ENV{VCPKG_ROOT}/packages/sdl2-ttf_x86-windows/include/SDL2")
-				if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-					set(SDL2_TTF_LIBRARY "$ENV{VCPKG_ROOT}/packages/sdl2-ttf_x86-windows/debug/lib/SDL2_ttf.lib")
-				else()
-					set(SDL2_TTF_LIBRARY "$ENV{VCPKG_ROOT}/packages/sdl2-ttf_x86-windows/lib/SDL2_ttf.lib")
-				endif()
-			else()
-				message(FATAL_ERROR "-- Not found: SDL2_ttf")
-  		endif()
+		# cmake's EXISTS does not detect character devices, so use shell test
+		execute_process(COMMAND test -e /dev/HAX RESULT_VARIABLE _hax_test_result)
+		if(_hax_test_result EQUAL 0)
+			set(HAXM true)
 		endif()
+		unset(_hax_test_result)
 	endif()
-	if(SDL3_ttf_FOUND OR SDL2_ttf_FOUND OR SDL_ttf_FOUND)
-		list(APPEND lib_SDL_ttf_definitions "SUPPORT_SDL_TTF")
-		if(NP2kai_Windows AND NOT MSVC_VERSION)
-			list(APPEND lib_SDL_ttf_depend_libraries freetype)
-		endif()
-	endif()
-
-	# libpng
-	find_package(PNG REQUIRED)
-
-	# libcdio
-	pkg_check_modules(LIBCDIO libcdio)
-	if(LIBCDIO_FOUND)
-		list(APPEND libcdio_definitions "SUPPORT_LIBCDIO")
+	if(HAXM)
+		message("-- Found HAXM")
 	else()
-		message("-- Not found: libcdio (CD image support disabled)")
-	endif()
-
-	# libusb
-	if(NOT MSVC_VERSION)  # temporaly
-	if(USE_USB)
-		pkg_check_modules(LIBUSB_1 REQUIRED libusb-1.0)
-		list(APPEND libusb_1_definitions "SUPPORT_USB")
-	endif()
-	endif()
-
-	# cmd-f to toggle fullscreen mode
-	if(CMAKE_HOST_APPLE)
-		add_compile_definitions(CMD_F_FSTOGGLE)
-	endif()
-
-	# HAXM
-	if(NOT CMAKE_CROSSCOMPILING)
-		if(NP2kai_Windows)
-			if(EXISTS "\\\\.\\HAX")
-				set(HAXM true)
-			endif()
+		if(USE_HAXM)
+			message(FATAL_ERROR "-- Not found: HAXM")
 		else()
-			# cmake's EXISTS does not detect character devices, so use shell test
-			execute_process(COMMAND test -e /dev/HAX RESULT_VARIABLE _hax_test_result)
-			if(_hax_test_result EQUAL 0)
-				set(HAXM true)
-			endif()
-			unset(_hax_test_result)
-		endif()
-		if(HAXM)
-			message("-- Found HAXM")
-		else()
-			if(USE_HAXM)
-				message(FATAL_ERROR "-- Not found: HAXM")
-			else()
-				message("-- Not found: HAXM")
-			endif()
-		endif()
-		if(HAXM OR USE_HAXM)
-			list(APPEND NP2kai_HAXM_definitions "SUPPORT_IA32_HAXM" "USE_CUSTOM_HOOKINST")
+			message("-- Not found: HAXM")
 		endif()
 	endif()
-
-	# VST3 SDK
-	if(USE_VST3SDK)
-		find_path(VST3SDK_CMAKE "README.md" "cmake/vst3_cmake")
-		if(NOT VST3SDK)
-			execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/cmake/vst3_cmake)
-		endif()
-		set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${NP2kai_SOURCE_DIR}/cmake/vst3_cmake/modules")
-		find_path(VST3SDK "CMakeLists.txt" "${NP2kai_SOURCE_DIR}/third_party/vst3sdk")
-		if(NOT VST3SDK)
-			execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/third_party/vst3sdk)
-		endif()
-		add_subdirectory("third_party/vst3sdk")
-		list(APPEND lib_vst3sdk_libraries "vst3sdk")
-	endif()
-
-	if(MSVC_VERSION)
-		# WDK
-		find_path(WDK_CMAKE "README.md" "cmake/FindWDK")
-		if(NOT WDK_CMAKE)
-			execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/cmake/FindWDK)
-		endif()
-		set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${NP2kai_SOURCE_DIR}/cmake/FindWDK/cmake")
-		find_package(WDK REQUIRED)
+	if(HAXM OR USE_HAXM)
+		list(APPEND NP2kai_HAXM_definitions "SUPPORT_IA32_HAXM" "USE_CUSTOM_HOOKINST")
 	endif()
 endif()
 
-if(CMAKE_CROSSCOMPILING)
-
-	# Enscripten
-	if(EMSCRIPTEN)
-		if((USE_SDL EQUAL 1) AND USE_SDL_TTL)
-			message(FATAL_ERROR "-- Emscripten SDL1 NP2kai cannot be with SDL_ttf (-D USE_SDL_TTF=OFF)")
-		endif()
-
-	# OpenDigux
-	elseif(BUILD_OPENDINGUX_GCW0)
-		if((USE_SDL EQUAL 1) AND USE_SDL_TTF)
-			message(FATAL_ERROR "-- OpenDingux GCW0 NP2kai cannot be with SDL and SDL_ttf (use -D USE_SDL2=OFF -D USE_SDL_TTF=OFF)")
-		endif()
-		find_path(gcw0toolchain "bin" "/opt/gcw0-toolchain/usr")
-		if(gcw0toolchain)
-			message("-- Found OpenDingux GCW0 toolchain")
-		else()
-			message(FATAL_ERROR "-- Not found: OpenDingux GCW0 toolchain")
-		endif()
-
-	elseif(BUILD_OPENDINGUX_RG350)
-#		find_path(rg350toolchain "bin" "/opt/rg350-toolchain/usr")
-#		if(rg350toolchain)
-#			message("-- Found OpenDingux RG350 toolchain")
-#		else()
-#			message(FATAL_ERROR "-- Not found: OpenDingux RG350 toolchain")
-#		endif()
-
-	elseif(BUILD_OPENDINGUX_RS90)
-		if((USE_SDL EQUAL 2) OR USE_SDL_TTF)
-			message(FATAL_ERROR "-- OpenDingux RS90 NP2kai cannot be with SDL2 and SDL_ttf (use -D USE_SDL2=OFF -D USE_SDL_TTF=OFF)")
-		endif()
-
-		find_path(rs90toolchain "bin" "/opt/rs90-toolchain/usr")
-		if(rs90toolchain)
-			message("-- Found OpenDingux RS90 toolchain")
-		else()
-			message(FATAL_ERROR "-- Not found: OpenDingux RS90 toolchain")
-		endif()
+# VST3 SDK
+if(USE_VST3SDK)
+	find_path(VST3SDK_CMAKE "README.md" "cmake/vst3_cmake")
+	if(NOT VST3SDK)
+		execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/cmake/vst3_cmake)
 	endif()
-
+	set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${NP2kai_SOURCE_DIR}/cmake/vst3_cmake/modules")
+	find_path(VST3SDK "CMakeLists.txt" "${NP2kai_SOURCE_DIR}/third_party/vst3sdk")
+	if(NOT VST3SDK)
+		execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/third_party/vst3sdk)
+	endif()
+	add_subdirectory("third_party/vst3sdk")
+	list(APPEND lib_vst3sdk_libraries "vst3sdk")
 endif()
 
 # target base
 add_library(NP2kai_bbase INTERFACE)
 target_compile_definitions(NP2kai_bbase INTERFACE ${NP2kai_common_definitions} "NP2KAI_GIT_TAG=\"${NP2kai_GIT_TAG}\"" "NP2KAI_GIT_HASH=\"${NP2kai_GIT_HASH}\"")
 target_include_directories(NP2kai_bbase INTERFACE ${NP2kai_common_include_dirs})
-if(__EMSCRIPTEN__)
-	target_include_directories(NP2kai_bbase INTERFACE "${NP2kai_SOURCE_DIR}/platform/sdl/em" "${NP2kai_SOURCE_DIR}/platform/sdl")
-	target_compile_definitions(NP2kai_bbase INTERFACE "USE_SDL=${USE_SDL}")
-endif()
 target_sources(NP2kai_bbase INTERFACE ${NP2kai_common_sources})
 # Force compiler.h as the first include for all C translation units to fix
 # alphabetically-sorted include order introduced in recent upstream merges.
-if(__EMSCRIPTEN__)
-	target_compile_options(NP2kai_bbase INTERFACE $<$<COMPILE_LANGUAGE:C>:-include ${NP2kai_SOURCE_DIR}/platform/sdl/em/compiler.h>)
+if(MSVC)
+	target_compile_options(NP2kai_bbase INTERFACE "$<$<COMPILE_LANGUAGE:C>:/FIcompiler.h>")
 else()
-	target_compile_options(NP2kai_bbase INTERFACE $<$<COMPILE_LANGUAGE:C>:-include compiler.h>)
+	target_compile_options(NP2kai_bbase INTERFACE "$<$<COMPILE_LANGUAGE:C>:-include;compiler.h>")
 endif()
+
+add_library(np2_runtime STATIC
+	platform/shared/runtime/np2_tickcount.c
+	platform/shared/runtime/np2_thread.c
+	platform/shared/runtime/np2_waitqueue.c
+)
+add_library(np2_audio STATIC platform/shared/audio/np2_audio.c)
+foreach(module IN ITEMS np2_runtime np2_audio)
+	target_link_libraries(${module} PUBLIC SDL3::SDL3)
+	target_compile_features(${module} PRIVATE c_std_99)
+	if(MSVC)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+			set_property(TARGET ${module} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDebug")
+		else()
+			set_property(TARGET ${module} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+		endif()
+	endif()
+endforeach()
+target_link_libraries(NP2kai_bbase INTERFACE np2_audio np2_runtime)
 if(NP2kai_Windows AND NOT MSVC_VERSION)
-target_link_libraries(NP2kai_bbase INTERFACE stdc++)
-elseif(NOT NP2kai_Windows)
-target_link_libraries(NP2kai_bbase INTERFACE)
+	target_link_libraries(NP2kai_bbase INTERFACE stdc++)
 endif()
 target_link_libraries(NP2kai_bbase INTERFACE PNG::PNG)
 
@@ -664,584 +501,146 @@ target_compile_definitions(NP21kai_HAXM_base INTERFACE ${NP2kai_HAXM_definitions
 target_sources(NP21kai_HAXM_base INTERFACE ${NP2kai_HAXM_sources})
 target_link_libraries(NP21kai_HAXM_base INTERFACE NP21kai_base)
 
-if(CMAKE_CROSSCOMPILING)
+if(BUILD_SDL)
+	add_library(np2_input STATIC platform/sdl/input/np2_input.c platform/sdl/input/gamepad.c)
+	target_link_libraries(np2_input PUBLIC SDL3::SDL3)
+	target_compile_features(np2_input PRIVATE c_std_99)
 
-	if(__EMSCRIPTEN__)
-		set(NP2kai_Emscripten_MinMemorySize 67108864)
-		set(NP2kai_Emscripten_MaxMemorySize 1073741824)
+	add_library(np2_video STATIC platform/sdl/video/np2_video.c)
+	target_link_libraries(np2_video PUBLIC SDL3::SDL3)
+	target_compile_features(np2_video PRIVATE c_std_99)
 
-		if(USE_SDL EQUAL 1)
-			add_library(NP2kai_Emscripten_SDL1_base INTERFACE)
-			target_compile_definitions(NP2kai_Emscripten_SDL1_base INTERFACE ${NP2kai_SDL_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT")
-			target_include_directories(NP2kai_Emscripten_SDL1_base INTERFACE ${NP2kai_Emscripten_include_dirs})
-			target_compile_options(NP2kai_Emscripten_SDL1_base INTERFACE "SHELL:-s USE_SDL=1" "SHELL:-s USE_SDL_TTF=1")
-			target_link_options(NP2kai_Emscripten_SDL1_base INTERFACE "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}" "SHELL:-s USE_SDL=1" "SHELL:-s USE_SDL_TTF=1" "SHELL:-s ASSERTIONS=1")
-			target_link_libraries(NP2kai_Emscripten_SDL1_base INTERFACE m ssl crypto)
-			target_sources(NP2kai_Emscripten_SDL1_base INTERFACE ${NP2kai_SDL_sources} "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		elseif(USE_SDL EQUAL 2)
-			add_library(NP2kai_Emscripten_SDL2_base INTERFACE)
-			target_compile_definitions(NP2kai_Emscripten_SDL2_base INTERFACE ${NP2kai_SDL_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" ${lib_SDL_ttf_definitions} "SUPPORT_NP2_TICKCOUNT")
-			target_include_directories(NP2kai_Emscripten_SDL2_base INTERFACE ${NP2kai_Emscripten_include_dirs})
-			target_compile_options(NP2kai_Emscripten_SDL2_base INTERFACE "SHELL:-s USE_SDL=2" "SHELL:-s USE_SDL_TTF=2")
-			target_link_options(NP2kai_Emscripten_SDL2_base INTERFACE "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}" "SHELL:-s USE_SDL=2" "SHELL:-s USE_SDL_TTF=2" "SHELL:-s ASSERTIONS=1")
-			target_link_libraries(NP2kai_Emscripten_SDL2_base INTERFACE m ssl crypto)
-			target_sources(NP2kai_Emscripten_SDL2_base INTERFACE ${NP2kai_SDL_sources}  "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		elseif(USE_SDL EQUAL 3)
-			add_library(NP2kai_Emscripten_SDL3_base INTERFACE)
-			target_compile_definitions(NP2kai_Emscripten_SDL3_base INTERFACE ${NP2kai_SDL_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" ${lib_SDL_ttf_definitions} "SUPPORT_NP2_TICKCOUNT")
-			target_include_directories(NP2kai_Emscripten_SDL3_base INTERFACE ${NP2kai_Emscripten_include_dirs})
-			target_compile_options(NP2kai_Emscripten_SDL3_base INTERFACE "SHELL:-s USE_SDL=3" "SHELL:-s USE_SDL_TTF=3")
-			target_link_options(NP2kai_Emscripten_SDL3_base INTERFACE "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}" "SHELL:-s USE_SDL=3" "SHELL:-s USE_SDL_TTF=3" "SHELL:-s ASSERTIONS=1")
-			target_link_libraries(NP2kai_Emscripten_SDL3_base INTERFACE m ssl crypto)
-			target_sources(NP2kai_Emscripten_SDL3_base INTERFACE ${NP2kai_SDL_sources}  "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		endif()
+	add_library(NP2kai_SDL3_base INTERFACE)
+	target_link_libraries(NP2kai_SDL3_base INTERFACE np2_video np2_input)
+	target_sources(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_Network_sources})
+	target_compile_definitions(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_definitions} "USE_SDL=3" ${lib_SDL_ttf_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
+	target_include_directories(NP2kai_SDL3_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
+	if(MINGW OR MSYS OR CYGWIN)
+		target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries} dxguid winmm mad)
+	else()
+		target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries})
 	endif()
-
-	if(BUILD_OPENDINGUX_GCW0)
-		if(USE_SDL EQUAL 1)
-			add_library(NP2kai_gcw0_SDL1_base INTERFACE)
-			target_compile_definitions(NP2kai_gcw0_SDL1_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_sources(NP2kai_gcw0_SDL1_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_gcw0_SDL1_base INTERFACE "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/lib")
-			target_include_directories(NP2kai_gcw0_SDL1_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/include" "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/include/SDL")
-			target_link_libraries(NP2kai_gcw0_SDL1_base INTERFACE m ssl crypto pthread SDL)
-		elseif(USE_SDL EQUAL 2)
-			add_library(NP2kai_gcw0_SDL2_base INTERFACE)
-			target_compile_definitions(NP2kai_gcw0_SDL2_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_sources(NP2kai_gcw0_SDL2_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_gcw0_SDL2_base INTERFACE "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/lib")
-			target_include_directories(NP2kai_gcw0_SDL2_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/include" "/opt/gcw0-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/include/SDL2")
-			target_link_libraries(NP2kai_gcw0_SDL2_base INTERFACE m ssl crypto pthread SDL2)
-		endif()
-	endif()
-
-	if(BUILD_OPENDINGUX_RG350)
-		if(USE_SDL EQUAL 1)
-			add_library(NP2kai_rg350_SDL1_base INTERFACE)
-			target_compile_definitions(NP2kai_rg350_SDL1_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_sources(NP2kai_rg350_SDL1_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_rg350_SDL1_base INTERFACE "/opt/rg350-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/lib")
-			target_include_directories(NP2kai_rg350_SDL1_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/rg350-toolchain/usr/mipsel-rg350-linux-uclibc/sysroot/usr/include" "/opt/rg350-toolchain/usr/mipsel-rg350-linux-uclibc/sysroot/usr/include/SDL")
-			target_link_libraries(NP2kai_rg350_SDL1_base INTERFACE m ssl crypto pthread SDL)
-		elseif(USE_SDL EQUAL 2)
-			add_library(NP2kai_rg350_SDL2_base INTERFACE)
-			target_compile_definitions(NP2kai_rg350_SDL2_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_sources(NP2kai_rg350_SDL2_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_rg350_SDL2_base INTERFACE "/opt/rg350-toolchain/usr/mipsel-gcw0-linux-uclibc/sysroot/usr/lib")
-			target_include_directories(NP2kai_rg350_SDL2_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/rg350-toolchain/usr/mipsel-rg350-linux-uclibc/sysroot/usr/include" "/opt/rg350-toolchain/usr/mipsel-rg350-linux-uclibc/sysroot/usr/include/SDL2")
-			target_link_libraries(NP2kai_rg350_SDL2_base INTERFACE m ssl crypto pthread SDL2)
-		endif()
-	endif()
-
-	if(BUILD_OPENDINGUX_RS90)
-		if(USE_SDL EQUAL 1)
-			add_library(NP2kai_rs90_SDL1_base INTERFACE)
-			target_compile_definitions(NP2kai_rs90_SDL1_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_include_directories(NP2kai_rs90_SDL1_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/usr/include" "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/usr/include/SDL")
-			target_sources(NP2kai_rs90_SDL1_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_rs90_SDL1_base INTERFACE "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/lib")
-			target_link_libraries(NP2kai_rs90_SDL1_base INTERFACE m ssl crypto pthread SDL)
-		elseif(USE_SDL EQUAL 2)
-			add_library(NP2kai_rs90_base INTERFACE)
-			target_compile_definitions(NP2kai_rs90_base INTERFACE ${NP2kai_SDL_definitions} "__OPENDINGUX__" ${OPENDINGUX_VGA_definitions} "OSLINEBREAK_LF" "SUPPORT_SDL_AUDIO" "SUPPORT_NP2_TICKCOUNT" "SUPPORT_NP2_THREAD" ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions})
-			target_include_directories(NP2kai_rs90_base INTERFACE ${NP2kai_OpenDingux_include_dirs} "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/usr/include" "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/usr/include/SDL")
-			target_sources(NP2kai_rs90_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_OpenDingux_sources} "${CMAKE_CURRENT_SOURCE_DIR}/src/common/generic/np2_thread.c" ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-			target_link_directories(NP2kai_rs90_base INTERFACE "/opt/rs90-toolchain/mipsel-rs90-linux-musl/sysroot/lib")
-			target_link_libraries(NP2kai_rs90_base INTERFACE m ssl crypto pthread SDL2)
-		endif()
-	endif()
-
-else()
-
-	if(BUILD_SDL AND (USE_SDL EQUAL 1))
-		add_library(NP2kai_SDL1_base INTERFACE)
-		target_sources(NP2kai_SDL1_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_Thread_sources} ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-		target_compile_definitions(NP2kai_SDL1_base INTERFACE ${NP2kai_SDL_definitions} "USE_SDL=1" "SUPPORT_SDL_AUDIO" ${lib_SDL_ttf_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-		target_include_directories(NP2kai_SDL1_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-		if(MINGW OR MSYS OR CYGWIN)
-	  	target_link_libraries(NP2kai_SDL1_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL::SDL SDL_ttf::SDL_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries} dxguid mad)
-		else()
-	  	target_link_libraries(NP2kai_SDL1_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL::SDL SDL_ttf::SDL_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries})
-		endif()
-	elseif(BUILD_SDL AND (USE_SDL EQUAL 2))
-		add_library(NP2kai_SDL2_base INTERFACE)
-		target_sources(NP2kai_SDL2_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_Thread_sources} ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-		target_compile_definitions(NP2kai_SDL2_base INTERFACE ${NP2kai_SDL_definitions} "USE_SDL=2" "SUPPORT_SDL_AUDIO" ${lib_SDL_ttf_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-		target_include_directories(NP2kai_SDL2_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-		if(MINGW OR MSYS OR CYGWIN)
-	  	target_link_libraries(NP2kai_SDL2_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL2::SDL2 SDL2_ttf::SDL2_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries} dxguid mad winmm)
-		else()
-	  	target_link_libraries(NP2kai_SDL2_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL2::SDL2 SDL2_ttf::SDL2_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries})
-		endif()
-	elseif(BUILD_SDL AND (USE_SDL EQUAL 3))
-		add_library(NP2kai_SDL3_base INTERFACE)
-		target_sources(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_Thread_sources} ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-		target_compile_definitions(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_definitions} "USE_SDL=3" "SUPPORT_SDL_AUDIO" ${lib_SDL_ttf_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-		target_include_directories(NP2kai_SDL3_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-		if(MINGW OR MSYS OR CYGWIN)
-	  	target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries} dxguid mad)
-		else()
-	  	target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries})
-		endif()
-	endif()
-
-	if(MSVC_VERSION)
-		add_subdirectory(platform/windows/resources/932)
-		add_subdirectory(platform/windows/resources/936)
-		add_subdirectory(platform/windows/resources/950)
-		add_subdirectory(platform/windows/resources/1252)
-
-		add_library(NP2kai_Windows_base INTERFACE)
-		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-			target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MTd)
-		else()
-			target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MT)
-		endif()
-		target_compile_definitions(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_TickCount_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-		target_include_directories(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_include_dirs} ${LIBCDIO_INCLUDE_DIRS} ${Libusb1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-		target_sources(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_sources} ${NP2kai_Thread_sources} ${NP2kai_TickCount_sources} ${NP2kai_Network_sources})
-		target_link_directories(NP2kai_Windows_base INTERFACE "${WDK_ROOT}\\Lib\\${WDK_VERSION}\\ucrt\\x64" "${WDK_ROOT}\\Lib\\${WDK_VERSION}\\um\\x64" "${WDK_ROOT}\\Lib\\${WDK_VERSION}\\km\\x64")
-		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-#			target_link_libraries(NP2kai_Windows_base INTERFACE NP2kai_windows_932 NP2kai_windows_936 NP2kai_windows_950 NP2kai_windows_1252 shlwapi comctl32 atlsd libcmtd libucrtd libvcruntimed libcpmtd dxguid d3d9 ddraw dinput8 dsound ws2_32 ${lib_Threads_libraries} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
-			target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmtd libucrtd libvcruntimed libcpmtd dxguid d3d9 ddraw dinput8 dsound ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
-		else()
-#			target_link_libraries(NP2kai_Windows_base INTERFACE NP2kai_windows_932 NP2kai_windows_936 NP2kai_windows_950 NP2kai_windows_1252 shlwapi comctl32 atls libcmt libucrt libvcruntime libcpmt dxguid d3d9 ddraw dinput8 dsound ws2_32 ${lib_Threads_libraries} ${LIBUSB_1_LIBRARIES} ${lib_vst3sdk_libraries})
-			target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmt libucrt libvcruntime libcpmt dxguid d3d9 ddraw dinput8 dsound ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
-		endif()
-	endif()
-
 endif()
 
-# target
-if(CMAKE_CROSSCOMPILING)
+if(MSVC_VERSION)
+	add_subdirectory(platform/win32/resources/932)
+	add_subdirectory(platform/win32/resources/936)
+	add_subdirectory(platform/win32/resources/950)
+	add_subdirectory(platform/win32/resources/1252)
 
-	if(EMSCRIPTEN)
-		set(CMAKE_EXECUTABLE_SUFFIX ".html")
+	add_library(NP2kai_Windows_base INTERFACE)
+	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+		target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MTd)
+	else()
+		target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MT)
+	endif()
+	target_compile_definitions(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
+	target_include_directories(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_include_dirs} ${LIBCDIO_INCLUDE_DIRS} ${Libusb1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
+	target_sources(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_sources} ${NP2kai_Network_sources})
+	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+		target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmtd libucrtd libvcruntimed libcpmtd dxguid d3d9 ddraw dinput8 ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
+	else()
+		target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmt libucrt libvcruntime libcpmt dxguid d3d9 ddraw dinput8 ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
+	endif()
+endif()
+if(BUILD_SDL)
+	if(NP2kai_Windows)
+		list(APPEND NP2kai_target_include_dirs ${NP2kai_SDL_Windows_include_dirs})
+		list(APPEND NP2kai_target_sources ${NP2kai_SDL_Windows_sources})
+	else()
+		list(APPEND NP2kai_target_include_dirs ${NP2kai_SDL_UNIX_include_dirs})
+		list(APPEND NP2kai_target_sources ${NP2kai_SDL_UNIX_sources})
+	endif()
 
-		add_executable(emnp2kai_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp2kai_sdl1 PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp2kai_sdl1 PUBLIC NP2kai_base NP2kai_Emscripten_SDL1_base)
+	set_target_properties(np2_audio np2_input np2_runtime np2_video PROPERTIES
+		POSITION_INDEPENDENT_CODE ON
+		C_VISIBILITY_PRESET hidden
+	)
+	add_library(np2_host SHARED EXCLUDE_FROM_ALL)
+	target_compile_definitions(np2_host PRIVATE NP2_HOST_SHARED SDL_MAIN_HANDLED)
+	target_include_directories(np2_host PRIVATE ${NP2kai_target_include_dirs})
+	if(BUILD_I286)
+		target_link_libraries(np2_host PRIVATE NP2kai_base NP2kai_SDL3_base)
+	else()
+		target_link_libraries(np2_host PRIVATE NP21kai_base NP2kai_SDL3_base)
+	endif()
+	set_target_properties(np2_host PROPERTIES
+		C_VISIBILITY_PRESET hidden
+		CXX_VISIBILITY_PRESET hidden
+		VISIBILITY_INLINES_HIDDEN ON
+	)
+	if(WIN32)
+		set_target_properties(np2_host PROPERTIES PREFIX "")
+	endif()
 
-		add_executable(emnp21kai_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp21kai_sdl1 PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp21kai_sdl1 PUBLIC NP21kai_base NP2kai_Emscripten_SDL1_base)
+	# Only the optional desktop controller needs the .NET SDK.
+	add_custom_target(np2_avalonia
+		COMMAND dotnet publish "${CMAKE_CURRENT_SOURCE_DIR}/platform/avalonia/NP2.Desktop.csproj"
+			--configuration Release --output "${CMAKE_CURRENT_BINARY_DIR}/avalonia"
+			"-p:NP2HostPath=$<TARGET_FILE:np2_host>"
+		VERBATIM
+	)
+	add_dependencies(np2_avalonia np2_host)
 
-		add_executable(emnp2kai_sdl2 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp2kai_sdl2 PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp2kai_sdl2 PUBLIC NP2kai_base NP2kai_Emscripten_SDL2_base)
+	add_executable(sdlnp2kai ${NP2kai_target_sources})
+	target_include_directories(sdlnp2kai PUBLIC ${NP2kai_target_include_dirs})
+	target_link_libraries(sdlnp2kai NP2kai_base NP2kai_SDL3_base)
 
-		add_executable(emnp21kai_sdl2 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp21kai_sdl2 PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp21kai_sdl2 PUBLIC NP21kai_base NP2kai_Emscripten_SDL2_base)
+	add_executable(sdlnp21kai ${NP2kai_target_sources})
+	target_include_directories(sdlnp21kai PUBLIC ${NP2kai_target_include_dirs})
+	target_link_libraries(sdlnp21kai NP21kai_base NP2kai_SDL3_base)
 
-		add_executable(emnp2kai "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp2kai PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp2kai PUBLIC NP2kai_base NP2kai_Emscripten_SDL3_base)
+	add_executable(sdlnp21kai_HAXM ${NP2kai_target_sources})
+	target_include_directories(sdlnp21kai_HAXM PUBLIC ${NP2kai_target_include_dirs})
+	target_link_libraries(sdlnp21kai_HAXM NP21kai_HAXM_base NP2kai_SDL3_base)
 
-		add_executable(emnp21kai "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp21kai PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp21kai PUBLIC NP21kai_base NP2kai_Emscripten_SDL3_base)
-
-		add_executable(emnp21kai_HAXM "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/em/main.c")
-		target_link_options(emnp21kai_HAXM PUBLIC "SHELL:-s INITIAL_MEMORY=${NP2kai_Emscripten_MinMemorySize}" "SHELL:-s MAXIMUM_MEMORY=${NP2kai_Emscripten_MaxMemorySize}")
-		target_link_libraries(emnp21kai_HAXM PUBLIC NP21kai_HAXM_base NP2kai_Emscripten_SDL3_base)
-
-		if(NOT BUILD_I286)
-			set_target_properties(emnp2kai_sdl1 emnp2kai_sdl2 emnp2kai PROPERTIES EXCLUDE_FROM_ALL true)
+	if(BUILD_I286)
+		set_target_properties(sdlnp21kai sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL TRUE)
+		install(TARGETS sdlnp2kai RUNTIME DESTINATION bin)
+	else()
+		set_target_properties(sdlnp2kai PROPERTIES EXCLUDE_FROM_ALL TRUE)
+		install(TARGETS sdlnp21kai RUNTIME DESTINATION bin)
+		if(BUILD_HAXM)
+			install(TARGETS sdlnp21kai_HAXM RUNTIME DESTINATION bin)
 		else()
-			set_target_properties(emnp21kai_sdl1 emnp21kai_sdl2 emnp21kai emnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(USE_SDL EQUAL 1)
-			set_target_properties(emnp2kai emnp21kai PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(emnp2kai_sdl1 emnp21kai_sdl1 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(NOT BUILD_HAXM)
-			set_target_properties(emnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL true)
+			set_target_properties(sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL TRUE)
 		endif()
 	endif()
+endif()
 
-	if(BUILD_OPENDINGUX_GCW0)
-		set(CMAKE_EXECUTABLE_SUFFIX ".opk")
+if(MSVC)
+	add_executable(NP2kai_windows WIN32 ${NP2kai_Windows_sources})
+	target_link_libraries(NP2kai_windows NP2kai_base NP2kai_Windows_base)
 
-		add_executable(np2kai_gcw0_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_gcw0_sdl1 PUBLIC NP2kai_base NP2kai_gcw0_SDL1_base)
-		add_custom_command(
-			TARGET np2kai_gcw0_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk
-			COMMAND mv np2kai_gcw0_sdl1.opk ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Name=NP2kai/Name=NP2kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_gcw0_sdl1/g' ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk/default_opendingux_np2kai_gcw0_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_gcw0_sdl1_opk
-		)
+	add_executable(NP21kai_windows WIN32 ${NP2kai_Windows_sources})
+	target_link_libraries(NP21kai_windows NP21kai_base NP2kai_Windows_base)
 
-		add_executable(np21kai_gcw0_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_gcw0_sdl1 PUBLIC NP21kai_base NP2kai_gcw0_SDL1_base)
-		add_custom_command(
-			TARGET np21kai_gcw0_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk
-			COMMAND mv np21kai_gcw0_sdl1.opk ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Name=NP21kai/Name=NP21kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_gcw0_sdl1/g' ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk/default_opendingux_np21kai_gcw0_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np21kai_gcw0_sdl1_opk
-		)
+	add_executable(NP21kai_HAXM_windows WIN32 ${NP2kai_Windows_sources})
+	target_link_libraries(NP21kai_HAXM_windows NP21kai_HAXM_base NP2kai_Windows_base)
 
-		add_executable(np2kai_gcw0 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_gcw0 PUBLIC NP2kai_base NP2kai_gcw0_SDL2_base)
-		add_custom_command(
-			TARGET np2kai_gcw0
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk
-			COMMAND mv np2kai_gcw0.opk ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_gcw0/g' ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk/default_opendingux_np2kai_gcw0.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk ${NP2kai_BINARY_DIR}/np2kai_gcw0.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_gcw0_opk
-		)
+	if(BUILD_DLL)
+		add_library(NP2kai_dll SHARED ${NP2kai_Windows_sources})
+		target_link_libraries(NP2kai_dll NP2kai_base NP2kai_Windows_base)
+		set_target_properties(NP2kai_dll PROPERTIES OUTPUT_NAME "NP2kai")
 
-		add_executable(np21kai_gcw0 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_gcw0 PUBLIC NP21kai_base NP2kai_gcw0_SDL2_base)
-		add_custom_command(
-			TARGET np21kai_gcw0
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk
-			COMMAND mv np21kai_gcw0.opk ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_gcw0/g' ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk/default_opendingux_np21kai_gcw0.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk ${NP2kai_BINARY_DIR}/np21kai_gcw0.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np21kai_gcw0_opk
-		)
-
-		if(NOT BUILD_I286)
-			set_target_properties(np2kai_gcw0_sdl1 np2kai_gcw0 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(USE_SDL EQUAL 1)
-			set_target_properties(np2kai_gcw0 np21kai_gcw0 PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(np2kai_gcw0_sdl1 np21kai_gcw0_sdl1 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
+		add_library(NP21kai_dll SHARED ${NP2kai_Windows_sources})
+		target_link_libraries(NP21kai_dll NP21kai_base NP2kai_Windows_base)
+		set_target_properties(NP21kai_dll PROPERTIES OUTPUT_NAME "NP21kai")
 	endif()
 
-	if(BUILD_OPENDINGUX_RG350)
-		set(CMAKE_EXECUTABLE_SUFFIX ".opk")
-
-		add_executable(np2kai_rg350_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_rg350_sdl1 PUBLIC NP2kai_base NP2kai_rg350_SDL1_base)
-		add_custom_command(
-			TARGET np2kai_rg350_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk
-			COMMAND mv np2kai_rg350_sdl1.opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Name=NP2kai/Name=NP2kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_rg350_sdl1/g' ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np2kai_rg350_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk
-		)
-
-		add_executable(np21kai_rg350_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_rg350_sdl1 PUBLIC NP21kai_base NP2kai_rg350_SDL1_base)
-		add_custom_command(
-			TARGET np21kai_rg350_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk
-			COMMAND mv np21kai_rg350_sdl1.opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Name=NP21kai/Name=NP21kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_rg350_sdl1/g' ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np21kai_rg350_sdl1_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk/default_opendingux_np21kai_rg350_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rg350_sdl1_opk
-		)
-
-		add_executable(np2kai_rg350 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_rg350 PUBLIC NP2kai_base NP2kai_rg350_SDL2_base)
-		add_custom_command(
-			TARGET np2kai_rg350
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rg350_opk
-			COMMAND mv np2kai_rg350.opk ${NP2kai_BINARY_DIR}/np2kai_rg350_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rg350_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_rg350/g' ${NP2kai_BINARY_DIR}/np2kai_rg350_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_rg350_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rg350_opk/default_opendingux_np2kai_rg350.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rg350_opk ${NP2kai_BINARY_DIR}/np2kai_rg350.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rg350_opk
-		)
-
-		add_executable(np21kai_rg350 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_rg350 PUBLIC NP21kai_base NP2kai_rg350_SDL2_base)
-		add_custom_command(
-			TARGET np21kai_rg350
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np21kai_rg350_opk
-			COMMAND mv np21kai_rg350.opk ${NP2kai_BINARY_DIR}/np21kai_rg350_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np21kai_rg350_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_rg350/g' ${NP2kai_BINARY_DIR}/np21kai_rg350_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np21kai_rg350_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np21kai_rg350_opk/default_opendingux_np21kai_rg350.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np21kai_rg350_opk ${NP2kai_BINARY_DIR}/np21kai_rg350.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np21kai_rg350_opk
-		)
-
-		if(NOT BUILD_I286)
-			set_target_properties(np2kai_rg350_sdl1 np2kai_rg350 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(USE_SDL EQUAL 1)
-			set_target_properties(np2kai_rg350 np21kai_rg350 PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(np2kai_rg350_sdl1 np21kai_rg350_sdl1 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	endif()
-
-	if(BUILD_OPENDINGUX_RS90)
-		set(CMAKE_EXECUTABLE_SUFFIX ".opk")
-
-		add_executable(np2kai_rs90_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_rs90_sdl1 PUBLIC NP2kai_base NP2kai_rs90_SDL1_base)
-		add_custom_command(
-			TARGET np2kai_rs90_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk
-			COMMAND mv np2kai_rs90_sdl1.opk ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Name=NP2kai/Name=NP2kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_rs90_sdl1/g' ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np2kai_rs90_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk
-		)
-
-		add_executable(np21kai_rs90_sdl1 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_rs90_sdl1 PUBLIC NP21kai_base NP2kai_rs90_SDL1_base)
-		add_custom_command(
-			TARGET np21kai_rs90_sdl1
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk
-			COMMAND mv np21kai_rs90_sdl1.opk ${NP2kai_BINARY_DIR}/np21kai_rs90_sdl1_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Name=NP21kai/Name=NP21kai\(SDL1\)/g' ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_rs90_sdl1/g' ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk/default_opendingux_np21kai_rs90_sdl1.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rs90_sdl1_opk
-		)
-
-		add_executable(np2kai_rs90 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np2kai_rs90 PUBLIC NP2kai_base NP2kai_rs90_base)
-		add_custom_command(
-			TARGET np2kai_rs90
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np2kai_rs90_opk
-			COMMAND mv np2kai_rs90.opk ${NP2kai_BINARY_DIR}/np2kai_rs90_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np2kai_rs90_opk/default_opendingux_np21kai_desktop
-			COMMAND sed -i -e 's/Exec=np2kai/Exec=np2kai_rs90/g' ${NP2kai_BINARY_DIR}/np2kai_rs90_opk/default_opendingux_np2kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np2kai_rs90_opk/default_opendingux_np2kai_desktop ${NP2kai_BINARY_DIR}/np2kai_rs90_opk/default_opendingux_np2kai_rs90.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np2kai_rs90_opk ${NP2kai_BINARY_DIR}/np2kai_rs90.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np2kai_rs90_opk
-		)
-
-		add_executable(np21kai_rs90 "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/opendingux/main.c")
-		target_link_libraries(np21kai_rs90 PUBLIC NP21kai_base NP2kai_rs90_base)
-		add_custom_command(
-			TARGET np21kai_rs90
-			POST_BUILD
-			COMMENT "Genarate .opk pack."
-			COMMAND cp -r ${NP2kai_SOURCE_DIR}/platform/sdl/opendingux/opk ${NP2kai_BINARY_DIR}/np21kai_rs90_opk
-			COMMAND mv np21kai_rs90.opk ${NP2kai_BINARY_DIR}/np21kai_rs90_opk/
-			COMMAND rm ${NP2kai_BINARY_DIR}/np21kai_rs90_opk/default_opendingux_np2kai_desktop
-			COMMAND sed -i -e 's/Exec=np21kai/Exec=np21kai_rs90/g' ${NP2kai_BINARY_DIR}/np21kai_rs90_opk/default_opendingux_np21kai_desktop
-			COMMAND mv ${NP2kai_BINARY_DIR}/np21kai_rs90_opk/default_opendingux_np21kai_desktop ${NP2kai_BINARY_DIR}/np21kai_rs90_opk/default_opendingux_np21kai_rs90.desktop
-			COMMAND mksquashfs ${NP2kai_BINARY_DIR}/np21kai_rs90_opk ${NP2kai_BINARY_DIR}/np21kai_rs90.opk -all-root -noappend -no-exports
-			COMMAND rm -r ${NP2kai_BINARY_DIR}/np21kai_rs90_opk
-		)
-
-		if(NOT BUILD_I286)
-			set_target_properties(np2kai_rs90_sdl1 np2kai_rs90 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(USE_SDL EQUAL 1)
-			set_target_properties(np2kai_rs90 np21kai_rs90 PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(np2kai_rs90_sdl1 np21kai_rs90_sdl1 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	endif()
-
-else()
-
-	if(BUILD_SDL)
-		if(NP2kai_Windows)
-			list(APPEND NP2kai_target_include_dirs ${NP2kai_SDL_Windows_include_dirs})
-			list(APPEND NP2kai_target_sources ${NP2kai_SDL_Windows_sources})
-		else()
-			list(APPEND NP2kai_target_include_dirs ${NP2kai_SDL_UNIX_include_dirs})
-			list(APPEND NP2kai_target_sources ${NP2kai_SDL_UNIX_sources})
-		endif()
-
-		add_executable(sdlnp2kai_sdl1 ${NP2kai_target_sources})
-		target_include_directories(sdlnp2kai_sdl1 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp2kai_sdl1 NP2kai_base NP2kai_SDL1_base)
-
-		add_executable(sdlnp21kai_sdl1 ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai_sdl1 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai_sdl1 NP21kai_base NP2kai_SDL1_base)
-
-		add_executable(sdlnp21kai_HAXM_sdl1 ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai_HAXM_sdl1 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai_HAXM_sdl1 NP21kai_HAXM_base NP2kai_SDL1_base)
-
-		add_executable(sdlnp2kai_sdl2 ${NP2kai_target_sources})
-		target_include_directories(sdlnp2kai_sdl2 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp2kai_sdl2 NP2kai_base NP2kai_SDL2_base)
-
-		add_executable(sdlnp21kai_sdl2 ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai_sdl2 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai_sdl2 NP21kai_base NP2kai_SDL2_base)
-
-		add_executable(sdlnp21kai_HAXM_sdl2 ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai_HAXM_sdl2 PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai_HAXM_sdl2 NP21kai_HAXM_base NP2kai_SDL2_base)
-
-		add_executable(sdlnp2kai ${NP2kai_target_sources})
-		target_include_directories(sdlnp2kai PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp2kai NP2kai_base NP2kai_SDL3_base)
-
-		add_executable(sdlnp21kai ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai NP21kai_base NP2kai_SDL3_base)
-
-		add_executable(sdlnp21kai_HAXM ${NP2kai_target_sources})
-		target_include_directories(sdlnp21kai_HAXM PUBLIC ${NP2kai_target_include_dirs})
-		target_link_libraries(sdlnp21kai_HAXM NP21kai_HAXM_base NP2kai_SDL3_base)
-	endif()
-
-	if(BUILD_SDL)
-		if(NOT BUILD_I286)
-			set_target_properties(sdlnp2kai_sdl1 sdlnp2kai_sdl2 sdlnp2kai PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(sdlnp21kai_sdl1 sdlnp21kai_sdl2 sdlnp21kai sdlnp21kai_HAXM_sdl1 sdlnp21kai_HAXM_sdl2 sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-		if(USE_SDL EQUAL 1)
-			set_target_properties(sdlnp2kai sdlnp2kai_sdl2 sdlnp21kai sdlnp21kai_sdl2 sdlnp21kai_HAXM sdlnp21kai_HAXM_sdl2 PROPERTIES EXCLUDE_FROM_ALL true)
-		elseif(USE_SDL EQUAL 2)
-			set_target_properties(sdlnp2kai sdlnp2kai_sdl1 sdlnp21kai sdlnp21kai_sdl1 sdlnp21kai_HAXM sdlnp21kai_HAXM_sdl1 PROPERTIES EXCLUDE_FROM_ALL true)
-		else()
-			set_target_properties(sdlnp2kai_sdl1 sdlnp2kai_sdl2 sdlnp21kai_sdl1 sdlnp21kai_sdl2 sdlnp21kai_HAXM_sdl1 sdlnp21kai_HAXM_sdl2 PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	endif()
-
-	if(NOT BUILD_HAXM)
-		if(BUILD_SDL)
-			set_target_properties(sdlnp21kai_HAXM_sdl1 sdlnp21kai_HAXM_sdl2 sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	endif()
-
-	if((UNIX OR MINGW OR MSYS OR CYGWIN OR CMAKE_HOST_APPLE) AND NOT BUILD_SDL)
-		message(FATAL_ERROR "Enable BUILD_SDL to build the desktop frontend on this platform.")
-	endif()
-
-	if(BUILD_SDL)
-		get_target_property(NP2kai_temp sdlnp2kai_sdl1 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp2kai_sdl1 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp2kai_sdl1 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai_sdl1 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai_sdl1 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai_sdl1 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai_HAXM_sdl1 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai_HAXM_sdl1 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai_HAXM_sdl1 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp2kai_sdl2 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp2kai_sdl2 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp2kai_sdl2 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai_sdl2 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai_sdl2 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai_sdl2 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai_HAXM_sdl2 EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai_HAXM_sdl2 CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai_HAXM_sdl2 CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp2kai EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp2kai CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp2kai CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai CONFIGURATIONS Release COMPONENT Release)
-		endif()
-		get_target_property(NP2kai_temp sdlnp21kai_HAXM EXCLUDE_FROM_ALL)
-		if(NOT NP2kai_temp)
-			install(TARGETS sdlnp21kai_HAXM CONFIGURATIONS RelWithDebInfo COMPONENT RelWithDebInfo)
-			install(TARGETS sdlnp21kai_HAXM CONFIGURATIONS Release COMPONENT Release)
-		endif()
-	endif()
-
-	if(MSVC)
-		add_executable(NP2kai_windows WIN32 ${NP2kai_Windows_sources})
-		target_link_libraries(NP2kai_windows NP2kai_base NP2kai_Windows_base)
-
-		add_executable(NP21kai_windows WIN32 ${NP2kai_Windows_sources})
-		target_link_libraries(NP21kai_windows NP21kai_base NP2kai_Windows_base)
-
-		add_executable(NP21kai_HAXM_windows WIN32 ${NP2kai_Windows_sources})
-		target_link_libraries(NP21kai_HAXM_windows NP21kai_HAXM_base NP2kai_Windows_base)
-
+	if(NOT BUILD_I286)
+		set_target_properties(NP2kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
 		if(BUILD_DLL)
-			add_library(NP2kai_dll SHARED ${NP2kai_Windows_sources})
-			target_link_libraries(NP2kai_dll NP2kai_base NP2kai_Windows_base)
-			set_target_properties(NP2kai_dll PROPERTIES OUTPUT_NAME "NP2kai")
-
-			add_library(NP21kai_dll SHARED ${NP2kai_Windows_sources})
-			target_link_libraries(NP21kai_dll NP21kai_base NP2kai_Windows_base)
-			set_target_properties(NP21kai_dll PROPERTIES OUTPUT_NAME "NP21kai")
+			set_target_properties(NP2kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
 		endif()
-
-		if(NOT BUILD_I286)
-			set_target_properties(NP2kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
-			if(BUILD_DLL)
-				set_target_properties(NP2kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
-			endif()
-		else()
-			set_target_properties(NP21kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
-			set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
-			if(BUILD_DLL)
-				set_target_properties(NP21kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
-			endif()
-		endif()
-		if(NOT BUILD_HAXM)
-			set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
+	else()
+		set_target_properties(NP21kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
+		set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
+		if(BUILD_DLL)
+			set_target_properties(NP21kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
 		endif()
 	endif()
-
+	if(NOT BUILD_HAXM)
+		set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
+	endif()
 endif()

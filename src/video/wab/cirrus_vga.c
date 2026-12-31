@@ -5469,9 +5469,37 @@ void ConvertYUV2RGB(int width, unsigned char *srcYUV16, unsigned char *dstRGB32L
 	}
 }
 
-#if defined(_WIN32)
+#if defined(NP2_WIN)
 static HPALETTE cirrusvga_hPalette = NULL;
 static HPALETTE cirrusvga_oldPalette = NULL;
+#endif
+
+#if defined(NP2_SDL)
+static int cirrus_prepare_frame(const UINT8 *pixels, int width, int height, int pitch, int bpp) {
+	if (width <= 0 || height <= 0 || width > WAB_MAX_WIDTH || height > WAB_MAX_HEIGHT)
+		return 0;
+	if (bpp != 8 && bpp != 15 && bpp != 16 && bpp != 24 && bpp != 32)
+		return 0;
+
+	int row_bytes = width * ((bpp + 7) / 8);
+	size_t offset = (size_t)(pixels - cirrusvga->vram_ptr);
+	if (pitch < row_bytes || offset >= CIRRUS_VRAM_SIZE ||
+	    (size_t)(height - 1) * pitch + row_bytes > CIRRUS_VRAM_SIZE - offset)
+		return 0;
+
+	if (bpp == 8) {
+		for (int i = 0; i < 256; ++i) {
+			const UINT8 *rgb = &cirrusvga->palette[i * 3];
+			np2wabwnd.palette[i] =
+			    (c6_to_8(rgb[0]) << 16) | (c6_to_8(rgb[1]) << 8) | c6_to_8(rgb[2]);
+		}
+	}
+	np2wabwnd.pixels = pixels;
+	np2wabwnd.pitch = pitch;
+	np2wabwnd.bpp = bpp;
+	np2wab.paletteChanged = 0;
+	return 1;
+}
 #endif
 
 //　画面表示(仮)　本当はQEMUのオリジナルのコードを移植すべきなんだけど･･･
@@ -5487,7 +5515,7 @@ int cirrusvga_drawGraphic(){
 #endif
 	int i, j, width, height, bpp;
 	uint32_t_ line_offset = 0;
-#if defined(_WIN32)
+#if defined(NP2_WIN)
 	LOGPALETTE * lpPalette;
 	HDC hdc = np2wabwnd.hDCBuf;
 #endif
@@ -5522,6 +5550,10 @@ int cirrusvga_drawGraphic(){
 	line_offset = cirrusvga->cr[0x13] | ((cirrusvga->cr[0x1b] & 0x10) << 4);
 	line_offset <<= 3;
 
+#if defined(NP2_SDL)
+	if (!cirrusvga->vram_ptr || (unsigned)np2wab.vramoffs >= CIRRUS_VRAM_SIZE)
+		return 0;
+#endif
 	vram_ptr = cirrusvga->vram_ptr + np2wab.vramoffs;
 	lastvramoffs = np2wab.vramoffs;
 	
@@ -5666,10 +5698,12 @@ int cirrusvga_drawGraphic(){
 	}
 #endif
 	// Windowsの16bitカラーは標準でRGB555なのでそのままbpp=16に変更
+#if defined(NP2_WIN)
 	if(bpp==15){
 		bpp = 16;
 	}
-	
+#endif
+
 	// GA-98NB用
 	if((np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC){
 		if(np2cfg.ga98nb_bigscrn_ex && (bpp==8 || bpp==16) && (width==1024 || width==1280) && scanW*8/bpp==1600){
@@ -5695,7 +5729,12 @@ int cirrusvga_drawGraphic(){
 	// WAB解像度更新
 	np2wab.realWidth = realWidth;
 	np2wab.realHeight = realHeight;
-    
+#if defined(NP2_SDL)
+	if (bpp == 15 && !line_offset)
+		scanW = width * 2;
+	return cirrus_prepare_frame(vram_ptr, width, height, scanW, bpp);
+#else
+
 #if defined(NP2_WIN)
 	if(ga_bmpInfo->bmiHeader.biBitCount!=8 && bpp==8){
 		np2wab.paletteChanged = 1;
@@ -6067,6 +6106,7 @@ int cirrusvga_drawGraphic(){
 	ga_bmpInfo->bmiHeader.biHeight = height; // 前回の解像度を保存
 #endif
 	return 1;
+#endif
 }
 
 /***************************************

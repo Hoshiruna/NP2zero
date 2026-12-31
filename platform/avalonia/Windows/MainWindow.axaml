@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NP2.Desktop"
+        x:Class="NP2.Desktop.MainWindow"
+        Width="640" Height="420" MinWidth="360" MinHeight="220"
+        WindowStartupLocation="CenterScreen" Background="Black">
+  <DockPanel>
+    <local:MainMenuView x:Name="Menus" DockPanel.Dock="Top" />
+    <local:NativeRenderer x:Name="Display" Focusable="True" />
+  </DockPanel>
+</Window>

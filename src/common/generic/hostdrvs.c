@@ -76,7 +76,7 @@ static int HostOemCmp(const OEMCHAR *a, const OEMCHAR *b)
 static int HostOemIcmp(const OEMCHAR *a, const OEMCHAR *b)
 {
 	/* Use the backend's filename comparison semantics.  This preserves the
-	 * Windows/SJIS behavior while allowing X11/SDL2 to apply their native
+	 * Windows/SJIS behavior while allowing SDL3 to apply their native
 	 * case-folding rules.  Cache keys themselves remain byte/code-unit exact
 	 * (HostOemCmp) so case-sensitive host filesystems cannot alias /Foo and
 	 * /foo to the same SFN cache entry. */

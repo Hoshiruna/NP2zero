@@ -165,7 +165,7 @@ void cs4231_datasend(REG8 dat);
 #if defined(SUPPORT_MULTITHREAD)
 void cs4231cs_enter_criticalsection();
 void cs4231cs_leave_criticalsection();
-void cs4231cs_initialize();
+int cs4231cs_initialize(void);
 void cs4231cs_shutdown();
 #endif
 

@@ -12,7 +12,7 @@
 #include	<devices/cbus/scsicmd.h>
 #include	<storage/fdd/sxsi.h>
 
-#if defined(_WIN32) && defined(TRACE)
+#if defined(_WIN32) && defined(TRACE) && !defined(NP2_HOST_SHARED)
 extern void iptrace_out(void);
 #define	SCSICMD_ERR		MessageBox(NULL, _T("SCSI error"), _T("?"), MB_OK);	\
 						exit(1);

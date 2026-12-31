@@ -457,7 +457,6 @@ static void IOOUTCALL rs232c_o30(UINT port, REG8 dat) {
 	if(!(rs232c.cmd & 0x01)) return; // 送信禁止なら抜ける
 	if (cm_rs232c) {
 		rs232c_writeretry();
-#if !defined(__LIBRETRO__)
 #if defined(SUPPORT_RS232C_FIFO)
 		// FIFOモードの時
 		if(fifomode){
@@ -522,7 +521,6 @@ static void IOOUTCALL rs232c_o30(UINT port, REG8 dat) {
 			}
 			rs232c.result |= 0x5; // 送信成功したらTxEMP, TxRDYを立てる
 		}
-#endif
 	}
 	if (lastfail && (sysport.c & 6)) {
 		// 前回失敗していたら即割り込み

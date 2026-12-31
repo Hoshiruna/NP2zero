@@ -1,9 +1,13 @@
 // ---------------------------------------------------------------------------
 //	FM Sound Generator - Core Unit
 //	Copyright (C) cisc 1998, 2003.
+#if defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #pragma GCC diagnostic ignored "-Wswitch"
+#if !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+#endif
 // ---------------------------------------------------------------------------
 //	$Id: fmgen.cpp,v 1.49 2003/09/02 14:51:04 cisc Exp $
 // ---------------------------------------------------------------------------
@@ -430,7 +434,7 @@ void Operator::Prepare()
 		// SSG-EG
 		if (ssg_type_ && (eg_phase_ != release))
 		{
-			int m = ar_ >= ((ssg_type_ == 8 || ssg_type_ == 12) ? 56 : 60);
+			int m = ar_ >= ((ssg_type_ == 8 || ssg_type_ == 12) ? 56u : 60u);
 
 			assert(0 <= ssg_phase_ && ssg_phase_ <= 2);
 			const int* table = ssgenvtable[ssg_type_ & 7][m][ssg_phase_];
@@ -546,8 +550,8 @@ void Operator::ShiftPhase(EGPhase nextphase)
 			ssg_phase_ = ssg_phase_ + 1;
 			if (ssg_phase_ > 2)
 				ssg_phase_ = 1;
-			
-			int m = ar_ >= ((ssg_type_ == 8 || ssg_type_ == 12) ? 56 : 60);
+
+			int m = ar_ >= ((ssg_type_ == 8 || ssg_type_ == 12) ? 56u : 60u);
 
 			assert(0 <= ssg_phase_ && ssg_phase_ <= 2);
 			const int* table = ssgenvtable[ssg_type_ & 7][m][ssg_phase_];

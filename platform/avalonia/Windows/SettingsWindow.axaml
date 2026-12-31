@@ -1,0 +1,134 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.SettingsWindow"
+        Title="Neko Project II - Configuration" WindowStartupLocation="CenterOwner"
+        Width="560" Height="584" MinWidth="460" MinHeight="400"
+        Background="#F1F3F6" Foreground="#1D304A" FontSize="14">
+  <Window.Styles>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="16,7" />
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="Foreground" Value="#50637C" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Grid.fields > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.level">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Slider">
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="IsSnapToTickEnabled" Value="True" />
+      <Setter Property="TickFrequency" Value="1" />
+      <Setter Property="SmallChange" Value="1" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="StackPanel.page">
+      <Setter Property="Margin" Value="8,12,12,16" />
+      <Setter Property="Spacing" Value="10" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <TextBlock x:Name="FileName" TextTrimming="CharacterEllipsis" Margin="24,15,24,0" />
+    <TabControl x:Name="Pages" Grid.Row="1" Margin="16,4,12,0">
+      <TabItem Header="Audio">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="page">
+            <CheckBox x:Name="SoundEnabled" Content="Enable audio output" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <ComboBox x:Name="OutputDevice" AutomationProperties.Name="Output device" />
+              <Button Grid.Column="1" Content="Refresh" Click="OnRefreshAudio" />
+            </Grid>
+            <SelectableTextBlock x:Name="AudioIssue" Foreground="#922C25" TextWrapping="Wrap" />
+            <Grid Classes="fields" ColumnDefinitions="134,*,58" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+              <TextBlock Text="Game volume" />
+              <Slider x:Name="GameVolume" Grid.Column="1" Maximum="100" AutomationProperties.Name="Game volume" />
+              <TextBlock x:Name="GameLevel" Grid.Column="2" Classes="level" />
+
+              <TextBlock Grid.Row="1" Text="Hardware effects" />
+              <Slider x:Name="HardwareVolume" Grid.Row="1" Grid.Column="1" Maximum="100" AutomationProperties.Name="Hardware effects" />
+              <TextBlock x:Name="HardwareLevel" Grid.Row="1" Grid.Column="2" Classes="level" />
+
+              <TextBlock Grid.Row="2" Text="Floppy drive" />
+              <Slider x:Name="FloppyVolume" Grid.Row="2" Grid.Column="1" Maximum="200" AutomationProperties.Name="Floppy drive volume" />
+              <TextBlock x:Name="FloppyLevel" Grid.Row="2" Grid.Column="2" Classes="level" />
+
+              <TextBlock Grid.Row="3" Text="Relay" />
+              <Slider x:Name="RelayVolume" Grid.Row="3" Grid.Column="1" Maximum="200" AutomationProperties.Name="Relay volume" />
+              <TextBlock x:Name="RelayLevel" Grid.Row="3" Grid.Column="2" Classes="level" />
+            </Grid>
+            <CheckBox x:Name="SeekEnabled" Content="Play floppy drive seek sounds" />
+            <TextBlock Classes="note" Text="All sounds use the same output device. Hardware effects controls the floppy drive and relay levels together." />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Screen">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="page">
+            <CheckBox x:Name="Fullscreen" Content="Start in fullscreen" />
+            <Grid Classes="fields" ColumnDefinitions="108,*" RowDefinitions="Auto,Auto" RowSpacing="14">
+              <TextBlock Text="Rotation" />
+              <ComboBox Grid.Column="1" x:Name="Rotation" AutomationProperties.Name="Rotation">
+                <ComboBoxItem Content="Normal" />
+                <ComboBoxItem Content="90° left" />
+                <ComboBoxItem Content="90° right" />
+              </ComboBox>
+              <TextBlock Grid.Row="1" Text="Frame interval" />
+              <TextBox x:Name="FrameInterval" Grid.Row="1" Grid.Column="1" MaxLength="3"
+                       Width="90" HorizontalAlignment="Left" AutomationProperties.Name="Frame interval" />
+            </Grid>
+            <TextBlock Classes="note" Text="Use 0 for automatic timing or 1 to draw every frame. Larger values draw one frame per interval, up to 255." />
+            <CheckBox x:Name="NoWait" Content="No wait" />
+            <TextBlock Classes="note" Text="Run as fast as possible. This may speed up the game." />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Joystick">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Classes="page">
+            <CheckBox x:Name="JoystickEnabled" Content="Enable joystick" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <ComboBox x:Name="JoystickDevice" AutomationProperties.Name="Joystick device" />
+              <Button Grid.Column="1" Content="Refresh" Click="OnRefreshJoystick" />
+            </Grid>
+            <SelectableTextBlock x:Name="JoystickIssue" Foreground="#922C25" TextWrapping="Wrap" />
+            <TextBlock Classes="note" Text="Automatic mode uses the SDL mapping when available. Manual device numbers can change after reconnecting." />
+            <Grid Classes="fields" ColumnDefinitions="122,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="X and Y axes" />
+              <TextBox x:Name="Axes" Grid.Column="1" AutomationProperties.Name="X and Y axes" />
+              <TextBlock Grid.Row="1" Text="Button indices" />
+              <TextBox x:Name="Buttons" Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Four button indices" />
+              <TextBlock Grid.Row="2" Text="PC-98 actions" />
+              <TextBox x:Name="Functions" Grid.Row="2" Grid.Column="1" AutomationProperties.Name="Four PC-98 actions" />
+            </Grid>
+            <TextBlock Classes="note" Text="Enter two-digit hex values separated by spaces. Axis and button indices start at 00. Use ff to disable a slot." />
+            <TextBlock Classes="note" Text="01 and 02 press buttons 1 and 2. 03 presses both. For rapid fire, use 05, 06 or 07. Use 00 or 04 for no action." />
+            <StackPanel x:Name="GamePortOptions" Orientation="Horizontal" Spacing="20">
+              <CheckBox x:Name="GamePort" Content="Enable game port" />
+              <CheckBox x:Name="Analog" Content="Analog axes" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <Border x:Name="SaveErrorPanel" Grid.Row="2" IsVisible="False" Background="#FDEAE7"
+            BorderBrush="#B53C34" BorderThickness="3,0,0,0" Margin="24,4" Padding="12,8">
+      <ScrollViewer MaxHeight="78" HorizontalScrollBarVisibility="Disabled">
+        <SelectableTextBlock x:Name="SaveError" Foreground="#812720" TextWrapping="Wrap" />
+      </ScrollViewer>
+    </Border>
+    <Grid Grid.Row="3" Margin="24,14,24,18" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <TextBlock Classes="note" Text="Changes apply on next start." VerticalAlignment="Center" />
+      <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="OnCancel" />
+      <Button Grid.Column="2" Content="Save" Classes="accent" Click="OnSave" />
+    </Grid>
+  </Grid>
+</Window>

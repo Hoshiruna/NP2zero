@@ -48,6 +48,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | them.  Internal linkage lets each translation unit inline those helpers while
 | the separately compiled primitive sources keep their single external symbols.
 *----------------------------------------------------------------------------*/
+#if defined(_MSC_VER) && !defined(__cplusplus) && defined(INLINE)
+/* NP2 force-includes compiler.h, whose INLINE has external linkage. */
+#undef INLINE
+#endif
 #ifndef INLINE
 #if defined(_MSC_VER)
 #pragma warning(disable: 4244)

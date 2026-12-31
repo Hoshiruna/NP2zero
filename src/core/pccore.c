@@ -45,6 +45,10 @@
 #include <audio/ct1741.h>
 #endif
 #include <audio/cs4231.h>
+#include <audio/pcm86.h>
+#if defined(SUPPORT_NET)
+#include <devices/network/net.h>
+#endif
 #include <storage/diskimage/fddfile.h>
 #include <storage/fdd/diskdrv.h>
 #include <storage/fdd/fdd_mtr.h>
@@ -101,15 +105,11 @@
 #define CPU_EFLAGS_MASK (0)
 #endif
 #if defined(SUPPORT_IA32_HAXM)
-#if !defined(SUPPORT_NP2_TICKCOUNT)
-#error HAXM need NP2_TickCount
-#endif
 #include <cpu/i386hax/haxfunc.h>
 #include <cpu/i386hax/haxcore.h>
 #include <memory/dmax86.h>
-#include <common/generic/np2_tickcount.h>
-
 #endif
+#include <runtime/np2_tickcount.h>
 #include <time.h>
 
 const OEMCHAR np2version[] = OEMTEXT(NP2KAI_GIT_TAG " " NP2KAI_GIT_HASH);
@@ -184,7 +184,11 @@ NP2CFG np2cfg = {
     1,
     3, // Mate-X PCM
 
-				0x0188, 3, 12, 1, 1, // WaveStar
+    0x0188,
+    3,
+    12,
+    1,
+    1, // WaveStar
 
 #if defined(SUPPORT_SOUND_SB16)
     0xd2,
@@ -203,7 +207,7 @@ NP2CFG np2cfg = {
     64,
     64,
     128,
-#else  /* SUPPORT_FMGEN */
+#else
     3,
     {0x0c, 0x0c, 0x08, 0x06, 0x03, 0x0c},
     100,
@@ -230,9 +234,10 @@ NP2CFG np2cfg = {
     3,
     0,
     50,
-#if defined(SUPPORT_FDDSNDDEV)
-				OEMTEXT(""), OEMTEXT(""), 100, 100,
-#endif
+    OEMTEXT(""),
+    OEMTEXT(""),
+    100,
+    100,
     0,
     0,
     1,
@@ -276,11 +281,7 @@ NP2CFG np2cfg = {
     {0x00, 0x40, 0x26, 0x12, 0x34, 0x56},
 #endif
 #if defined(SUPPORT_WAB)
-#if defined(__LIBRETRO__)
-    1,
-#else
     0,
-#endif
 #endif
 #if defined(SUPPORT_CL_GD5430)
     0,
@@ -293,7 +294,7 @@ NP2CFG np2cfg = {
     0,
 #endif
 #if defined(SUPPORT_WAB_GA1280A)
-				0,
+    0,
 #endif
 #if defined(SUPPORT_VGA_MODEX)
     0,
@@ -356,7 +357,8 @@ NP2CFG np2cfg = {
 #endif
     100,
     OEMTEXT(""),
-    0, 1,
+    0,
+    1,
 #if defined(SUPPORT_DEBUGSS)
     .debugss = 0,
 #endif
@@ -366,17 +368,12 @@ NP2CFG np2cfg = {
     .vf1_pcount = 3,
     .vf1_pno = 0,
     .vf1_profile = {{3, 2}, {3, 2}, {3, 2}},
-    .vf1_param = {
-        {{1, 1, 0, 0, 0, 0, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0}},
-        {{1, 2, 6, 0, 0, 0, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0}},
-        {{1, 3, 8, 0, 0, 255, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0},
-         {0, 0, 0, 0, 0, 0, 0, 0}},
-    },
+    .vf1_param =
+        {
+            {{1, 1, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}},
+            {{1, 2, 6, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}},
+            {{1, 3, 8, 0, 0, 255, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 0}},
+        },
 #endif
     0,
     500,
@@ -527,8 +524,6 @@ static void sound_init(void) {
   if (sound_create(rate, np2cfg.delayms) != SUCCESS) {
     rate = 0;
   }
-  fddmtrsnd_initialize(rate);
-  wabrlysnd_initialize(rate);
   beep_initialize(rate);
   beep_setvol(np2cfg.BEEP_VOL);
   tms3631_initialize(rate);
@@ -560,8 +555,6 @@ static void sound_term(void) {
   amd98_deinitialize();
   rhythm_deinitialize();
   beep_deinitialize();
-  wabrlysnd_deinitialize();
-  fddmtrsnd_deinitialize();
   sound_destroy();
 }
 #endif
@@ -710,9 +703,7 @@ void pccore_setdefault(void) {
       3,
       0,
       50,
-#if defined(SUPPORT_FDDSNDDEV)
       OEMTEXT(""), OEMTEXT(""), 100, 100,
-#endif
       0,
       0,
       1,
@@ -755,11 +746,7 @@ void pccore_setdefault(void) {
       {0x00, 0x40, 0x26, 0x12, 0x34, 0x56},
 #endif
 #if defined(SUPPORT_WAB)
-#if defined(__LIBRETRO__)
-      1,
-#else
       0,
-#endif
 #endif
 #if defined(SUPPORT_CL_GD5430)
       0,
@@ -893,14 +880,35 @@ void pccore_setdefault(void) {
   np2cfg.mpuopt = 0x82; /* E0D0, INT2 */
 }
 
-void pccore_init(void) {
-
 #if defined(SUPPORT_MULTITHREAD)
-  nevent_initialize();
-  pcm86cs_initialize();
-  cs4231cs_initialize();
-  ct1741cs_initialize();
+static void destroy_core_locks(void) {
+#if defined(SUPPORT_SOUND_SB16)
+  ct1741cs_shutdown();
 #endif
+  cs4231cs_shutdown();
+  pcm86cs_shutdown();
+  nevent_shutdown();
+}
+
+static int create_core_locks(void) {
+  if (!nevent_initialize() || !pcm86cs_initialize() || !cs4231cs_initialize())
+    return 0;
+#if defined(SUPPORT_SOUND_SB16)
+  if (!ct1741cs_initialize())
+    return 0;
+#endif
+  return 1;
+}
+#endif
+
+BRESULT pccore_init(void) {
+#if defined(SUPPORT_MULTITHREAD)
+  if (!create_core_locks()) {
+    destroy_core_locks();
+    return FAILURE;
+  }
+#endif
+  NP2_TickCount_Initialize();
 
 #if defined(SUPPORT_IA32_HAXM)
   i386hax_check();
@@ -989,9 +997,16 @@ void pccore_init(void) {
 #if defined(SUPPORT_GPIB)
   gpibio_initialize();
 #endif
+#if defined(SUPPORT_NET)
+  np2net_init();
+#endif
+  return SUCCESS;
 }
 
 void pccore_term(void) {
+#if defined(SUPPORT_NET)
+  np2net_shutdown();
+#endif
 
 #if defined(SUPPORT_GPIB)
   gpibio_shutdown();
@@ -1067,10 +1082,7 @@ void pccore_term(void) {
 #endif
 
 #if defined(SUPPORT_MULTITHREAD)
-  pcm86cs_shutdown();
-  cs4231cs_shutdown();
-  ct1741cs_shutdown();
-  nevent_shutdown();
+  destroy_core_locks();
 #endif
 }
 
@@ -1105,6 +1117,9 @@ void pccore_reset(void) {
   int i;
   BOOL epson;
 
+#if defined(SUPPORT_NET)
+  np2net_reset(&np2cfg);
+#endif
 #if defined(SUPPORT_IA32_HAXM)
   if (np2hax.enable) {
     i386hax_createVM();
@@ -1375,8 +1390,6 @@ void pccore_reset(void) {
   sound_changeclock();
   beep_changeclock();
   sound_reset();
-  fddmtrsnd_bind();
-  wabrlysnd_bind();
 
   fddfile_reset2dmode();
   bios0x18_16(0x20, 0xe1);
@@ -1441,7 +1454,7 @@ void pccore_reset(void) {
   }
 #endif
 #ifdef SUPPORT_ASYNC_CPU
-#if defined(NP2_WIN)
+#if !defined(USE_SDL)
   if (GetTickCounterMode() == TCMODE_PERFORMANCECOUNTER) {
     asynccpu_clockpersec = GetTickCounter_ClockPerSec();
     asynccpu_lastclock = GetTickCounter_Clock();
@@ -1449,30 +1462,13 @@ void pccore_reset(void) {
   } else {
     asynccpu_clockpersec.QuadPart = 0;
   }
+#else
+  asynccpu_lastclock.QuadPart = NP2_TickCount_GetCount();
+  asynccpu_clockcount = asynccpu_lastclock;
+  asynccpu_clockpersec.QuadPart = NP2_TickCount_GetFrequency();
+#endif
   pccore_asynccpu_initialize();
   pccore_asynccpu_updatesettings(np2cfg.asynclvl);
-#elif defined(__LIBRETRO__)
-  {
-    UINT64 c = clock();
-    COPY64(&asynccpu_lastclock, &c)
-    COPY64(&asynccpu_clockcount, &c)
-    c = CLOCKS_PER_SEC;
-    COPY64(&asynccpu_clockpersec, &c)
-  }
-#elif defined(USE_SDL)
-  {
-    UINT64 c;
-#if USE_SDL >= 2
-    c = SDL_GetPerformanceCounter();
-#else
-    c = SDL_GetTicks();
-#endif
-    COPY64(&asynccpu_lastclock, &c)
-    COPY64(&asynccpu_clockcount, &c)
-    c = SDL_GetPerformanceFrequency();
-    COPY64(&asynccpu_clockpersec, &c)
-  }
-#endif
 #endif
 
   // エミュレーション速度セット
@@ -1872,6 +1868,14 @@ static void pccore_asynccpu() {
 }
 #endif
 
+/* Complete a pending disc change before rebuilding the device state. */
+void pccore_restart(void) {
+  pccore_cfgupdate();
+  if (nevent_iswork(NEVENT_CDWAIT))
+    nevent_forceexecute(NEVENT_CDWAIT);
+  pccore_reset();
+}
+
 void pccore_exec(BOOL draw) {
 
   // ここでローカル変数を使うとsetjmp周りの最適化で破壊される可能性があるので注意
@@ -1881,7 +1885,6 @@ void pccore_exec(BOOL draw) {
 
   pcstat.drawframe = (UINT8)draw;
   //	keystat_sync();
-  soundmng_sync();
   mouseif_sync();
   pal_eventclear();
 
@@ -1999,6 +2002,9 @@ void pccore_exec(BOOL draw) {
     atapi_dataread_asyncwait(INFINITE);
 #endif
 #endif
+#if defined(SUPPORT_NET)
+    np2net_poll();
+#endif
     nevent_progress();
 #if defined(SUPPORT_ASYNC_CPU)
     pccore_asynccpu();
@@ -2021,11 +2027,7 @@ void pccore_exec(BOOL draw) {
 
   if (pcstat.hardwarereset) {
     pcstat.hardwarereset = FALSE;
-    pccore_cfgupdate();
-    if (nevent_iswork(NEVENT_CDWAIT)) {
-      nevent_forceexecute(NEVENT_CDWAIT);
-    }
-    pccore_reset();
+    pccore_restart();
   }
 
 #if defined(TRACE)

@@ -215,9 +215,6 @@ void wabwin_writeini()
 }
 
 void scrnmng_updatefsres(void);
-#ifdef EMSCRIPTEN
-void scrnmng_blthdc(void);
-#endif
 void scrnmng_bltwab(void);
 
 /**
@@ -552,40 +549,26 @@ void np2wab_drawWABWindow(void)
 /**
  * 同期描画（ga_threadmodeが偽）
  */
-void np2wab_drawframe()
-{
+void np2wab_drawframe(void) {
 #if defined(NP2_WIN)
-	if(!ga_threadmode){
-			NP2WAB_DrawFrame drawFrameFunc = np2wabwnd.drawframe;
+	if (!ga_threadmode) {
+		NP2WAB_DrawFrame drawFrameFunc = np2wabwnd.drawframe;
 #if defined(SUPPORT_WAB_NPDISP)
-			if (npdisp.active) {
-				drawFrameFunc = npdisp_drawGraphic;
-			}
+		if (npdisp.active)
+			drawFrameFunc = npdisp_drawGraphic;
 #endif
 #if defined(SUPPORT_WAB_GA1280A)
-			if (ga1280a.active) {
-				drawFrameFunc = ga1280a_drawGraphic;
+		if (ga1280a.active)
+			drawFrameFunc = ga1280a_drawGraphic;
+#endif
+		if (drawFrameFunc && drawFrameFunc()) {
+			np2wab_drawWABWindow(np2wabwnd.hDCBuf);
+			if (!np2wabwnd.multiwindow) {
+				scrnmng_bltwab();
+				scrnmng_update();
 			}
-#endif
-			if (drawFrameFunc != NULL && drawFrameFunc())
-#endif
-			// マルチスレッドじゃない場合はここで描画処理
-			if (np2wabwnd.drawframe())
-			{
-#if defined(NP2_WIN)
-				np2wab_drawWABWindow(np2wabwnd.hDCBuf);
-#else
-				np2wab_drawWABWindow();
-#endif
-				if (!np2wabwnd.multiwindow)
-				{
-					scrnmng_bltwab();
-					scrnmng_update();
-				}
-			}
-#if defined(NP2_WIN)
 		}
-	}else{
+	} else {
 		if(np2wabwnd.hWndWAB!=NULL){
 			if(ga_reqChangeWindowSize){
 				// 画面サイズ変更要求が来ていたら画面サイズを変える
@@ -612,6 +595,12 @@ void np2wab_drawframe()
 				SetEvent(wab_thread_eventhandle);
 			}
 		}
+	}
+#else
+	if (np2wabwnd.drawframe && np2wabwnd.drawframe()) {
+		np2wab_drawWABWindow();
+		scrnmng_bltwab();
+		scrnmng_update();
 	}
 #endif
 }
@@ -753,8 +742,6 @@ void np2wab_init(void)
 	np2wabwnd.hBmpBuf = CreateCompatibleBitmap(hdc, np2wabwnd.curWidth, np2wabwnd.curHeight);
 	np2wabwnd.hDCBuf = CreateCompatibleDC(hdc);
 	np2wabwnd.hBmpOld = SelectObject(np2wabwnd.hDCBuf, np2wabwnd.hBmpBuf);
-#else
-	np2wabwnd.pBuffer = (unsigned int*)malloc(WAB_MAX_WIDTH * WAB_MAX_HEIGHT * sizeof(unsigned int));
 #endif
 
 }
@@ -847,9 +834,15 @@ void np2wab_bind(void)
 	iocore_attachinp(0xfac, np2wab_ifac);
 	
 	// 設定値更新とか
+#if defined(NP2_WIN)
 	np2wabwnd.multiwindow = np2wabcfg.multiwindow;
 	ga_threadmode = np2wabcfg.multithread;
-	
+#else
+	/* SDL presents the borrowed VRAM on the main thread. */
+	np2wabwnd.multiwindow = 0;
+	ga_threadmode = 0;
+#endif
+
 	//// 画面消去
 	//BitBlt(np2wabwnd.hDCBuf , 0 , 0 , WAB_MAX_WIDTH , WAB_MAX_HEIGHT , NULL , 0 , 0 , BLACKNESS);
 	//scrnmng_blthdc(np2wabwnd.hDCBuf);
@@ -898,7 +891,7 @@ void np2wab_shutdown()
 	DestroyWindow(np2wabwnd.hWndWAB);
 	np2wabwnd.hWndWAB = NULL;
 #else
-	free(np2wabwnd.pBuffer);
+	np2wabwnd.pixels = NULL;
 #endif
 	
 	// クリティカルセクション破棄
@@ -983,26 +976,26 @@ BRESULT np2wab_getbmp(BMPFILE *lpbf, BMPINFO *lpbi, UINT8 **lplppal, UINT8 **lpl
 	BMPFILE		bf;
 	UINT		pos;
 	BMPINFO		bi;
-	BMPINFO		bitmp;
-	UINT		align;
-	//int			r;
-	//int			x;
-	UINT8		*dstpix;
+	UINT align;
+	UINT8 *dstpix;
 #if defined(NP2_WIN)
-	LPVOID      lpbits;
-#else
-	void*       lpbits;
+	BMPINFO bitmp;
+	LPVOID lpbits;
+	UINT8 *buf;
+	HBITMAP hBmpTmp;
+	int bufWidth;
+	int bufHeight;
 #endif
-	UINT8       *buf;
-#if defined(NP2_WIN)
-	HBITMAP     hBmpTmp;
-#endif
-	int			bufWidth;
-	int			bufHeight;
 
 	// 24bit固定
+#if defined(NP2_WIN)
 	bd.width = np2wab.wndWidth;
 	bd.height = np2wab.wndHeight;
+#else
+	scrnmng_getsize(&bd.width, &bd.height);
+#endif
+	if (bd.width <= 0 || bd.height <= 0 || bd.width > WAB_MAX_WIDTH || bd.height > WAB_MAX_HEIGHT)
+		return FAILURE;
 	bd.bpp = 24;
 
 	// Bitmap File
@@ -1017,45 +1010,47 @@ BRESULT np2wab_getbmp(BMPFILE *lpbf, BMPINFO *lpbi, UINT8 **lplppal, UINT8 **lpl
 	STOREINTELDWORD(bi.biClrImportant, 0);
 	align = bmpdata_getalign(&bi);
 	CopyMemory(lpbi, &bi, sizeof(bi));
-	*lplppal = (UINT8*)malloc(0); // freeで解放されても大丈夫なように（大抵NULLが入る）
-	
+	*lplppal = NULL;
+
 	// Bitmap File (size)
 	STOREINTELDWORD(bf.bfSize, (sizeof(BMPFILE) + sizeof(BMPINFO) + 0 + bmpdata_getalign(&bi) * bd.height));
 	CopyMemory(lpbf, &bf, sizeof(bf));
 
-	*lplppixels = (UINT8*)malloc(bmpdata_getalign(&bi) * bd.height);
+	*lplppixels = (UINT8 *)calloc(bd.height, align);
+	if (!*lplppixels) {
+		return FAILURE;
+	}
 	dstpix = *lplppixels;
 
 	// Copy Pixels
+#if defined(NP2_WIN)
 	bitmp = bi;
 	bufWidth = np2wabwnd.curWidth;
 	bufHeight = np2wabwnd.curHeight;
 	STOREINTELDWORD(bitmp.biWidth, bufWidth);
 	STOREINTELDWORD(bitmp.biHeight, bufHeight);
-#if defined(NP2_WIN)
 	hBmpTmp = CreateDIBSection(NULL, (LPBITMAPINFO)&bitmp, DIB_RGB_COLORS, &lpbits, NULL, 0);
-	GetDIBits(np2wabwnd.hDCBuf, np2wabwnd.hBmpBuf, 0, bufHeight, lpbits, (LPBITMAPINFO)&bitmp, DIB_RGB_COLORS);
-#else
-	buf = (UINT8*)(lpbits) + (bufHeight - bd.height) * bufWidth * bd.bpp/8;
-#endif
+	if (!hBmpTmp || bufWidth < bd.width || bufHeight < bd.height ||
+	    GetDIBits(np2wabwnd.hDCBuf, np2wabwnd.hBmpBuf, 0, bufHeight, lpbits, (LPBITMAPINFO)&bitmp,
+	              DIB_RGB_COLORS) != bufHeight) {
+		if (hBmpTmp)
+			DeleteObject(hBmpTmp);
+		free(*lplppixels);
+		return FAILURE;
+	}
+	UINT stride = bmpdata_getalign(&bitmp);
+	buf = (UINT8 *)lpbits + (bufHeight - bd.height) * stride;
 	do {
-#if defined(NP2_WIN)
-		CopyMemory(dstpix, buf, np2wab.wndWidth*bd.bpp/8);
+		CopyMemory(dstpix, buf, bd.width * 3);
 		dstpix += align;
-		buf += bufWidth * bd.bpp/8;
-#else
-		int i;
-		for(i = 0; i < np2wab.wndWidth; i++) {
-			((UINT8*)dstpix)[i * 3    ] = ((UINT8*)buf)[i * 4    ];
-			((UINT8*)dstpix)[i * 3 + 1] = ((UINT8*)buf)[i * 4 + 1];
-			((UINT8*)dstpix)[i * 3 + 2] = ((UINT8*)buf)[i * 4 + 2];
-		}
-		dstpix += np2wab.wndWidth*3;
-		buf -= np2wab.wndWidth*4;
-#endif
-	} while(--bd.height);
-#if defined(NP2_WIN)
+		buf += stride;
+	} while (--bd.height);
 	DeleteObject(hBmpTmp);
+#else
+	if (scrnmng_copy_bmp(dstpix, align) != SUCCESS) {
+		free(*lplppixels);
+		return FAILURE;
+	}
 #endif
 
 	return(SUCCESS);
@@ -1072,14 +1067,13 @@ BRESULT np2wab_writebmp(const OEMCHAR *filename) {
 	UINT8       *lppal;
 	UINT8       *lppixels;
 	int	        pixelssize;
-	
+
+	if (np2wab_getbmp(&bf, &bi, &lppal, &lppixels) != SUCCESS)
+		return FAILURE;
 	fh = file_create(filename);
-	if (fh == FILEH_INVALID) {
-		goto sswb_err1;
-	}
-	
-	np2wab_getbmp(&bf, &bi, &lppal, &lppixels);
-	
+	if (fh == FILEH_INVALID)
+		goto sswb_err3;
+
 	// Bitmap File
 	if (file_write(fh, &bf, sizeof(bf)) != sizeof(bf)) {
 		goto sswb_err3;
@@ -1096,22 +1090,17 @@ BRESULT np2wab_writebmp(const OEMCHAR *filename) {
 		goto sswb_err3;
 	}
 
-	_MFREE(lppal);
-	_MFREE(lppixels);
+	free(lppixels);
 
 	file_close(fh);
 
 	return(SUCCESS);
 	
 sswb_err3:
-	_MFREE(lppal);
-	_MFREE(lppixels);
+	free(lppixels);
 
-//sswb_err2:
-//	file_close(fh);
-//	file_delete(filename);
-
-sswb_err1:
+	if (fh != FILEH_INVALID)
+		file_close(fh);
 	return(FAILURE);
 }
 

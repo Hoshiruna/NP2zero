@@ -1,0 +1,19 @@
+{
+  "name": "np2kai",
+  "version-string": "0.86.0.22",
+  "builtin-baseline": "6ade29bbd5a4c7e99439ec52adbc63c073953a57",
+  "dependencies": [
+    "libpng",
+    "sdl3",
+    {
+      "name": "sdl3-ttf",
+      "platform": "!windows | mingw"
+    }
+  ],
+  "features": {
+    "desktop": {
+      "description": "Build the native SDL3 host for NP2.Desktop with MSVC",
+      "dependencies": [ "sdl3-ttf" ]
+    }
+  }
+}

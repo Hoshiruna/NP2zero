@@ -60,9 +60,8 @@ static void trace_fmt_ex(const char *fmt, ...)
 
 #if defined(_WINDOWS)
 #include	<process.h>
-#else
-#include <common/generic/np2_tickcount.h>
 #endif
+#include <runtime/np2_tickcount.h>
 
 NP2_HAX			np2hax = {0};
 NP2_HAX_STAT	np2haxstat = {0};
@@ -332,10 +331,10 @@ void i386hax_resetVMCPU(void) {
 	
 	np2haxstat.update_regs = np2haxstat.update_fpu = 1;
 	np2haxstat.update_segment_regs = 1;
-	
-	np2haxcore.clockpersec = GetTickCounter_ClockPerSec();
-	np2haxcore.lastclock = GetTickCounter_Clock();
-	np2haxcore.clockcount = GetTickCounter_Clock();
+
+	np2haxcore.clockpersec.QuadPart = NP2_TickCount_GetFrequency();
+	np2haxcore.lastclock.QuadPart = NP2_TickCount_GetCount();
+	np2haxcore.clockcount.QuadPart = NP2_TickCount_GetCount();
 }
 
 /*
@@ -992,8 +991,8 @@ coutinue_cpu_imm:
 				}
 			}
 			{
-				SINT32 diff; 
-				np2haxcore.clockcount = GetTickCounter_Clock();
+				SINT32 diff;
+				np2haxcore.clockcount.QuadPart = NP2_TickCount_GetCount();
 				diff = (np2haxcore.clockcount.QuadPart - np2haxcore.lastclock.QuadPart) * pccore.realclock / np2haxcore.clockpersec.QuadPart;
 				if(CPU_REMCLOCK > 0){
 					CPU_REMCLOCK -= diff;
@@ -1055,8 +1054,8 @@ coutinue_cpu_imm:
 			}
 		}
 		{
-			SINT32 diff; 
-			np2haxcore.clockcount = GetTickCounter_Clock();
+			SINT32 diff;
+			np2haxcore.clockcount.QuadPart = NP2_TickCount_GetCount();
 			diff = (np2haxcore.clockcount.QuadPart - np2haxcore.lastclock.QuadPart) * pccore.realclock / np2haxcore.clockpersec.QuadPart;
 			if(CPU_REMCLOCK > 0){
 				CPU_REMCLOCK -= diff;
@@ -1206,11 +1205,11 @@ void i386hax_vm_exec(void) {
 	}
 	if(!np2haxcore.hltflag || !CPU_isEI || np2haxstat.irq_reqidx_cur != np2haxstat.irq_reqidx_end){
 		CPU_REMCLOCK += remain_clk;
-		np2haxcore.lastclock = GetTickCounter_Clock();
+		np2haxcore.lastclock.QuadPart = NP2_TickCount_GetCount();
 		while(CPU_REMCLOCK > 0){
 			int remclkdiff = 0;
 			i386hax_vm_exec_part();
-			np2haxcore.clockcount = GetTickCounter_Clock();
+			np2haxcore.clockcount.QuadPart = NP2_TickCount_GetCount();
 			if(CPU_REMCLOCK > 0){
 				remclkdiff = (np2haxcore.clockcount.QuadPart - np2haxcore.lastclock.QuadPart) * pccore.realclock / np2haxcore.clockpersec.QuadPart;
 				CPU_REMCLOCK -= remclkdiff;

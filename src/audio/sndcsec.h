@@ -5,30 +5,24 @@
 
 #pragma once
 
-#include <common/generic/np2_thread.h>
+#include <runtime/np2_thread.h>
 
 #ifdef __cplusplus
-extern "C"
-{
+extern "C" {
 #endif
 
-#if defined(SOUND_CRITICAL) && defined(SUPPORT_NP2_THREAD)
-
-extern NP2_Semaphore_t semSoundCritical;
-
-#define	SNDCSEC_INIT	NP2_Semaphore_Create(&semSoundCritical, 1)
-#define	SNDCSEC_TERM	NP2_Semaphore_Destroy(&semSoundCritical)
-#define	SNDCSEC_ENTER	NP2_Semaphore_Wait(&semSoundCritical)
-#define	SNDCSEC_LEAVE	NP2_Semaphore_Release(&semSoundCritical)
-
+#if defined(SOUND_CRITICAL)
+extern NP2_Mutex_t sound_lock;
+#define SNDCSEC_INIT NP2_Mutex_Create(&sound_lock)
+#define SNDCSEC_TERM NP2_Mutex_Destroy(&sound_lock)
+#define SNDCSEC_ENTER NP2_Mutex_Lock(sound_lock)
+#define SNDCSEC_LEAVE NP2_Mutex_Unlock(sound_lock)
 #else
-
-#define	SNDCSEC_INIT
-#define	SNDCSEC_TERM
-#define	SNDCSEC_ENTER
-#define	SNDCSEC_LEAVE
-
-#endif	/* defined(SOUND_CRITICAL) defined(SUPPORT_NP2_THREAD) */
+#define SNDCSEC_INIT 1
+#define SNDCSEC_TERM ((void)0)
+#define SNDCSEC_ENTER ((void)0)
+#define SNDCSEC_LEAVE ((void)0)
+#endif
 
 #ifdef __cplusplus
 }

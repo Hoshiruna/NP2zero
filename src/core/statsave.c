@@ -97,13 +97,12 @@ int ga1280a_sfload(STFLAGH sfh, const SFENTRY *tbl);
 #endif
 #if defined(SUPPORT_IA32_HAXM)
 #include <cpu/i386hax/haxcore.h>
+#include <runtime/np2_tickcount.h>
 #include <cpu/i386hax/haxfunc.h>
 
 
 #endif
 
-uint8_t g_u8ControlState;
-static OEMCHAR m_strStateFilename[MAX_PATH];
 
 #ifdef USE_MAME
 #ifdef USE_MAME_BSD
@@ -1542,19 +1541,6 @@ static int flagcheck_veronly(STFLAGH sfh, const SFENTRY *tbl) {
 // ----
 
 int statsave_save(const OEMCHAR *filename) {
-  if (filename) {
-    milstr_ncpy(m_strStateFilename, filename, MAX_PATH);
-    g_u8ControlState = 1;
-  }
-  return SUCCESS;
-}
-
-#if defined(__LIBRETRO__)
-int statsave_save_d(const OEMCHAR *filename) {
-#else
-int statsave_save_d(void) {
-#endif
-
   SFFILEH sffh;
   int ret;
   const SFENTRY *tbl;
@@ -1562,11 +1548,7 @@ int statsave_save_d(void) {
 
   pccore.sound = g_nSoundID;
 
-#if defined(__LIBRETRO__)
-  sffh = statflag_create(filename);
-#else
-  sffh = statflag_create(m_strStateFilename);
-#endif
+  sffh = filename ? statflag_create(filename) : NULL;
   if (sffh == NULL) {
     return (STATFLAG_FAILURE);
   }
@@ -1773,19 +1755,6 @@ int statsave_check(const OEMCHAR *filename, OEMCHAR *buf, int size) {
 }
 
 int statsave_load(const OEMCHAR *filename) {
-  if (filename) {
-    milstr_ncpy(m_strStateFilename, filename, MAX_PATH);
-    g_u8ControlState = 2;
-  }
-  return SUCCESS;
-}
-
-#if defined(__LIBRETRO__)
-int statsave_load_d(const OEMCHAR *filename) {
-#else
-int statsave_load_d(void) {
-#endif
-
   SFFILEH sffh;
   int ret;
   BOOL done;
@@ -1796,11 +1765,7 @@ int statsave_load_d(void) {
   UINT8 usefmgen = 0;
 #endif
 
-#if defined(__LIBRETRO__)
-  sffh = statflag_open(filename, NULL, 0);
-#else
-  sffh = statflag_open(m_strStateFilename, NULL, 0);
-#endif
+  sffh = filename ? statflag_open(filename, NULL, 0) : NULL;
   if (sffh == NULL) {
     return (STATFLAG_FAILURE);
   }
@@ -1813,6 +1778,9 @@ int statsave_load_d(void) {
     return (STATFLAG_FAILURE);
   }
 
+#if defined(SUPPORT_NET)
+  np2net_reset(&np2cfg);
+#endif
   soundmng_stop();
   rs232c_midipanic();
   mpu98ii_midipanic();
@@ -1831,8 +1799,6 @@ int statsave_load_d(void) {
   sound_changeclock();
   beep_changeclock();
   sound_reset();
-  fddmtrsnd_bind();
-  wabrlysnd_bind();
 
   iocore_reset(&np2cfg); // サウンドでpicを呼ぶので…
   cbuscore_reset(&np2cfg);
@@ -2016,13 +1982,6 @@ int statsave_load_d(void) {
   fpu_initialize(0);
 #endif
 
-#if defined(SUPPORT_NET)
-  np2net_reset(&np2cfg);
-  np2net_bind();
-#endif
-#if defined(SUPPORT_LGY98)
-  lgy98_bind();
-#endif
 #if defined(SUPPORT_WAB)
   np2wab_bind();
 #endif

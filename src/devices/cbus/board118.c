@@ -4,6 +4,7 @@
  */
 
 #include <compiler.h>
+#include <runtime/np2_tickcount.h>
 #include <devices/cbus/board118.h>
 #include <pccore.h>
 #include <devices/io/iocore.h>
@@ -359,8 +360,7 @@ static REG8 IOINPCALL wss_i548f(UINT port)
 //#define GAMEPORT_JOYCOUNTER_MGN	(gameport_clkmax/100)
 #define GAMEPORT_JOYCOUNTER_TMPCLK	100000000
 #if defined(SUPPORT_IA32_HAXM)
-static LARGE_INTEGER gameport_qpf;
-static int gameport_useqpc = 0;
+static UINT64 gameport_frequency;
 #endif
 extern int gameport_tsccounter;
 static UINT64 gameport_tsc;
@@ -397,16 +397,8 @@ static void IOOUTCALL gameport_o1480(UINT port, REG8 dat)
 	gameport_joyflag = ((joyflag >> 2) & 0x30)  | ((joyflag << 2) & 0xc0) | 0x0f;
 #if defined(SUPPORT_IA32_HAXM)
 	{
-		LARGE_INTEGER li = {0};
-		if (QueryPerformanceFrequency(&gameport_qpf)) {
-			QueryPerformanceCounter(&li);
-			//li.QuadPart = li.QuadPart;
-			gameport_tsc = (UINT64)li.QuadPart;
-			gameport_useqpc = 1;
-		}else{
-			gameport_tsc = CPU_MSR_TSC;
-			gameport_useqpc = 0;
-		}
+		gameport_frequency = NP2_TickCount_GetFrequency();
+		gameport_tsc = gameport_frequency ? (UINT64)NP2_TickCount_GetCount() : CPU_MSR_TSC;
 	}
 #else
 #if defined(USE_TSC)
@@ -425,14 +417,9 @@ static void IOOUTCALL gameport_o1480(UINT port, REG8 dat)
 static REG8 IOINPCALL gameport_i1480(UINT port)
 {
 	REG8 retval = 0xff;
-#if defined(NP2_WIN)
-	UINT32 joyAnalogX;
-	UINT32 joyAnalogY;
-#endif
 	UINT64 clockdiff;
 #if defined(SUPPORT_IA32_HAXM)
-	LARGE_INTEGER li = {0};
-	QueryPerformanceCounter(&li);
+	UINT64 now = NP2_TickCount_GetCount();
 #endif
 	{
 		REG8 joyflag = joymng_getstat();
@@ -441,15 +428,11 @@ static REG8 IOINPCALL gameport_i1480(UINT port)
 	if(!joymng_available()){
 		return 0xff;
 	}
-#if defined(NP2_WIN)
-	joyAnalogX = joymng_getAnalogX();
-	joyAnalogY = joymng_getAnalogY();
-#endif
 #if defined(SUPPORT_IA32_HAXM)
-	if(gameport_useqpc){
-		clockdiff = (unsigned long long)((UINT64)li.QuadPart - gameport_tsc);
-		gameport_clkmax = (UINT64)gameport_qpf.QuadPart / 1300; // とりあえず0.7msで･･･
-	}else{
+	if (gameport_frequency) {
+		clockdiff = now - gameport_tsc;
+		gameport_clkmax = gameport_frequency / 1300; // とりあえず0.7msで･･･
+	} else {
 		clockdiff = CPU_MSR_TSC - gameport_tsc;
 		gameport_clkmax = pccore.realclock / 1430; // とりあえず0.7msで･･･
 	}
@@ -475,13 +458,11 @@ static REG8 IOINPCALL gameport_i1480(UINT port)
 	if (np2cfg.analogjoy)
 	{
 		// アナログ入力タイプ
-#if defined(NP2_WIN)
-		gameport_threshold_x = GAMEPORT_JOYCOUNTER_MGN2 + (UINT32)((UINT64)(gameport_clkmax - GAMEPORT_JOYCOUNTER_MGN2 * 2) * joyAnalogX / 65535);
-		gameport_threshold_y = GAMEPORT_JOYCOUNTER_MGN2 + (UINT32)((UINT64)(gameport_clkmax - GAMEPORT_JOYCOUNTER_MGN2 * 2) * joyAnalogY / 65535);
-#else
-		gameport_threshold_x = GAMEPORT_JOYCOUNTER_MGN2;
-		gameport_threshold_y = GAMEPORT_JOYCOUNTER_MGN2;
-#endif
+		UINT64 span = gameport_clkmax - GAMEPORT_JOYCOUNTER_MGN2 * 2;
+		gameport_threshold_x =
+		    GAMEPORT_JOYCOUNTER_MGN2 + (UINT32)(span * joymng_getAnalogX() / 65535);
+		gameport_threshold_y =
+		    GAMEPORT_JOYCOUNTER_MGN2 + (UINT32)(span * joymng_getAnalogY() / 65535);
 	}
 	else
 	{

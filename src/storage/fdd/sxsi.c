@@ -11,9 +11,7 @@
 #if defined(SUPPORT_IDEIO)
 #include	<devices/cbus/ideio.h>
 #endif
-#if !defined(_MSC_VER)
-#include <sys/time.h>
-#endif
+#include <runtime/np2_tickcount.h>
 #if defined(SUPPORT_MULTITHREAD)
 #include	<np2mt.h>
 #endif
@@ -24,17 +22,6 @@
 #endif
 
 	_SXSIDEV	sxsi_dev[SASIHDD_MAX + SCSIHDD_MAX];
-
-#if !defined(_WIN32)
-unsigned GetTickCount()
-{
-        struct timeval tv;
-        if(gettimeofday(&tv, NULL) != 0)
-                return 0;
-
-        return (tv.tv_sec * 1000) + (tv.tv_usec / 1000);
-}
-#endif	/* _WIN32 */
 
 // ----
 
@@ -252,7 +239,7 @@ UINT8 sxsi_getdevtype(REG8 drv) {
 
 // CD入れ替えのタイムアウト（投げやり）
 char cdchange_flag = 0;
-DWORD cdchange_reqtime = 0;
+static uint64_t cdchange_reqtime = 0;
 REG8 cdchange_drv;
 OEMCHAR cdchange_fname[MAX_PATH];
 void cdchange_timeoutproc(NEVENTITEM item) {
@@ -303,11 +290,12 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 #if defined(SUPPORT_IDEIO)
 			if (cdchange_flag) {
 				// CD交換中
-				if(GetTickCount()-cdchange_reqtime>5000){
+				if (NP2_TickCount_Milliseconds() - cdchange_reqtime > 5000)
+				{
 					// 強制交換
 					cdchange_timeoutproc(NULL);
 				}
-				return(FAILURE);
+				return (FAILURE);
 			}
 			if ((fname == NULL) || (fname[0] == '\0')) {
 				int num = drv & 0x03;
@@ -341,7 +329,7 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 					file_cpyname(cdchange_fname, fname, NELEMENTS(cdchange_fname));
 					cdchange_flag = 1;
 					cdchange_timeoutset();
-					cdchange_reqtime = GetTickCount();
+					cdchange_reqtime = NP2_TickCount_Milliseconds();
 					sysmng_updatecaption(SYS_UPDATECAPTION_FDD);
 					return(FAILURE); // XXX: ここで失敗返してええの？
 				}

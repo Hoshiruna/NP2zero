@@ -12,344 +12,234 @@ NP2kai is a PC-9801 series emulator<br>
 The emulator lives in [src/](src/). Start with [pccore.c](src/core/pccore.c)
 for machine initialization or [src/cpu/](src/cpu/) for the CPU implementations.
 
-- [platform/windows/](platform/windows/) contains the Win32 frontend and Visual Studio projects.
-- [platform/sdl/](platform/sdl/) contains the SDL frontend and libretro port.
-- [platform/embed/](platform/embed/) provides menu and display code.
-- [platform/android/](platform/android/) contains the Android NDK makefiles.
+- [platform/avalonia/](platform/avalonia/) contains the desktop controls, windows and C# bindings.
+- [platform/sdl/](platform/sdl/) contains the SDL3 host, video renderer and input handlers.
+  The standalone SDL frontend uses [menu/](platform/sdl/menu/) for its on-screen menus.
+  [windows/](platform/sdl/windows/) and [unix/](platform/sdl/unix/) hold the platform entry points.
+- [platform/shared/](platform/shared/) contains audio playback, timers, threading and wait queues
+  used by both native frontends, plus the application icon shared by Avalonia and Win32.
+- [platform/win32/](platform/win32/) contains the legacy Win32 frontend and its Visual Studio projects.
 
-Build from the repository root with CMake. For libretro, run Make from
-[`platform/sdl/`](platform/sdl/). See [third_party/](third_party/) for optional dependencies.
+For Windows with Avalonia, start with the [Visual Studio solution](#avalonia-desktop). See [third_party/](third_party/) for optional dependencies.
 
-## Build and Install
+## Build and install
 
-### libretro core
+The CMake targets require a C and C++ toolchain, CMake 3.15 or newer, Git,
+pkg-config, libpng and SDL3 3.2 or newer. Install the development packages and
+make their CMake configuration files available to the toolchain. SDL3 uses
+the zlib license. Include the relevant notices when distributing dependencies.
 
-<details><summary>
-Windows/Linux/macOS
-</summary><div>
+### Win32
 
-#### Install tools
-1. MinGW64 console(in MSYS2 64bit Windows).
-2. Install compiler, etc.
-``` bash
-$ pacman -S make git mingw64/mingw-w64-x86_64-toolchain
-```
+With MSVC, CMake selects the native Win32 frontend. Install the Windows SDK,
+ATL and vcpkg. CMake uses an explicit toolchain first, then checks
+`VCPKG_ROOT`, then looks for vcpkg in the Visual Studio developer environment.
+On first configure, vcpkg installs SDL3 and libpng from `vcpkg.json`.
+If you previously configured in classic mode, use **Delete Cache and Reconfigure**
+in Visual Studio to switch to manifest mode.
+The default IA-32 target is `NP21kai_windows`. Set `BUILD_I286=ON` for
+`NP2kai_windows` and `BUILD_DLL=OFF` to skip the DLL targets.
 
-#### Build
-1. Change directory to sdl.
-``` bash
-$ cd NP2kai/platform/sdl
-```
-2. Make.
-``` bash
-$ make
-```
+For the Visual Studio projects, use a modern MSVC toolset. Add the directory
+containing `SDL3/SDL.h` to the include path and the directory containing
+`SDL3.lib` to the library path. For a shared build, put the matching `SDL3.dll`
+beside the executable or on the DLL search path.
 
-#### Install binary
-1. Install shared library(.dll or .so or .dylib) to libretro's cores directory (libretro/cores).
-2. Locate BIOS files to np2kai in libretro's system directory (libretro/system/np2kai).
-</div></details>
+### SDL3 desktop
 
-<details><summary>
-for Android/iOS
-</summary><div>
+Install SDL3_ttf in addition to the common dependencies. From the repository
+root, use a non-MSVC toolchain on Linux, macOS or Windows with MinGW.
 
-#### Install tools
-1. MinGW64 console(in MSYS2 64bit Windows).
-2. Install Android Studio, and NDK. And PATH there.
-3. Clone libretro-super.
-``` bash
-$ git clone --depth 1 https://github.com/libretro/libretro-super.git
+```sh
+cmake -S . -B build -DBUILD_SDL=ON
+cmake --build build
+cmake --install build
 ```
 
-#### Build
-1. Change directory to libretro-super.
-``` bash
-$ cd libretro-super
-```
-2. Fetch np2kai.
-``` bash
-$ ./libretro-fetsh.sh np2kai
-```
-3. Build.
-- Android
-``` bash
-$ ./libretro-build-android-mk.sh np2kai
-```
-- iOS
-``` zsh
-$ ./libretro-build-ios.sh np2kai
+The default executable is `sdlnp21kai`. Set `BUILD_I286=ON` for `sdlnp2kai`.
+Press F11 or the middle mouse button to open the emulator menu.
+
+### Avalonia desktop
+
+For Windows x64, install Visual Studio 2026 with **Desktop development with C++**
+(MSVC v145, Windows SDK and vcpkg), **.NET desktop development** and .NET 10.
+
+1. Open [NP2zero.slnx](NP2zero.slnx).
+2. Choose **Debug | x64** or **Release | x64**. Set **NP2.Desktop** as the startup project.
+3. Press **F5**. The desktop launch profile enables managed and native debugging.
+   To build only the native DLL, right-click **NP2.Core** and choose **Build**.
+
+[NP2.Core](platform/sdl/windows/NP2.Core.vcxproj) builds the IA-32 emulator
+as an x64 DLL with MSBuild and MSVC. It uses the bundled vcpkg or the
+installation selected by `VCPKG_ROOT`. The first build downloads dependencies
+from [vcpkg.json](vcpkg.json), including SDL3_ttf via the `desktop` feature.
+vcpkg may use CMake to build dependencies. The solution needs no MSYS2 setup.
+
+The C# project copies `np2_host.dll`, its PDB and runtime DLLs to the build
+and publish directories. Dependency notices go under `LICENSES/vcpkg`.
+When adding shared sources or changing feature flags, update the native project,
+[NP2.Core.props](platform/sdl/windows/NP2.Core.props) and the corresponding
+`np2_host` source lists and definitions in [CMakeLists.txt](CMakeLists.txt).
+
+The Windows application starts the machine in the main window. F11 opens
+the menu, F12 toggles mouse capture and Alt+Enter switches fullscreen.
+Mouse capture starts off. **Emulate > Pause** preserves the current frame
+and adds `[PAUSED]` to the title. **Reset** keeps the current pause state.
+**Load VM config...** restarts the machine with the selected local file.
+A missing native library or failed device shows an error and exits.
+Greyed-out commands, including media changes, are not yet available.
+
+**Emulate > Configure...** pauses the machine and opens the Audio, Screen
+and Joystick tabs. Closing the dialog restores the previous pause state.
+Screen menu changes apply to the current session. **Save** in the dialog
+writes only changed keys for the next start. **Cancel** discards edits.
+The editor preserves other sections, standalone comments, line endings
+and the optional UTF-8 BOM. Reload the configuration if it changes on disk.
+
+Linux and macOS retain the separate SDL video window. To publish from a
+separate SDL3 CMake build, use the `np2_avalonia` target. It passes the
+prebuilt library via `NP2HostPath`. Supply the corresponding runtime libraries
+in the publish directory.
+
+```sh
+cmake -S . -B build_sdl -DBUILD_SDL=ON
+cmake --build build_sdl --target np2_avalonia
 ```
 
-#### Install binary
-1. Install shared library(.so or .dylib) to libretro's cores directory (libretro/cores).
-2. Locate BIOS files to np2kai in libretro's system directory (libretro/system/np2kai).
+The published output includes the project license and notices from
+[LICENSES/](LICENSES/), including the [Avalonia MIT license](LICENSES/LICENSE-AVALONIA.txt).
+Include the notices for any additional runtime libraries you distribute.
 
-NP2 menu is shown F12 or mouse middle button or L2, to swap FDD/HDD diskimages.
+## Native frontend API
 
-On Android, Game Files are need to locate in '/storage/emulated/0/RetroArch' by access rights reason.
-Game Files cannot locate on external storage.
-</div></details>
+The Visual Studio solution builds `np2_host.dll` as part of **NP2.Core**.
+For SDL3 CMake builds, use `cmake --build build --target np2_host`.
+That target follows `BUILD_I286`. Both expose the same host API without an
+application entry point. The legacy Win32 projects remain separate.
 
-### VisualStudio 2022
+[platform/sdl/host/np2_host.h](platform/sdl/host/np2_host.h) exposes a C API with
+32-bit status codes. Call it serially on the main thread for one machine.
+On Windows, `np2_host_open_embedded(path, child_hwnd)` borrows an Avalonia
+child HWND until `np2_host_close()`. Keep the child alive throughout that
+interval. The parent manages window size and fullscreen. SDL renders into
+the child and handles keyboard, mouse, joystick and audio.
 
-You should probably use [NP2fmgen](https://nenecchi.kirara.st/) or [NP21/W](https://simk98.github.io/np21w/) instead, maybe.
+Use `np2_host_set_video_mode` and `np2_host_set_frame_pacing` for live
+display changes. Use `np2_host_set_mouse_capture` to request capture and
+`np2_host_set_menu_active` to suspend guest input during menu navigation.
+After stepping, `np2_host_take_shortcuts()` consumes pending desktop shortcuts.
+While paused, the device query remains available and a settings query with
+a null path reads the current values without reloading the configuration.
 
-<details><summary>
-VisualStudio 2022
-</summary><div>
+With the emulator closed, `np2_host_read_settings(path, visit)` reports the
+resolved configuration path, INI section, device name buffer capacity in
+bytes and effective settings. Pass a null path to use the desktop defaults.
+`np2_host_list_devices(kind, visit)` returns playback names or zero-based
+joystick indices as keys and device names as values. Use `NP2_HOST_PLAYBACK`
+or `NP2_HOST_JOYSTICK`. Both queries call the visitor synchronously. Copy
+the UTF-8 strings during each callback and wait for the query to return
+before calling another host function.
 
-#### Install tools
-1. Install VisualStudio 2022.
-  - Desktop Development with C++
-  - .NET Framework 4.8 SDK
-  - C++ ATL
-  - C++ MFC
-  - Connecting USB Device
-  - Windows 10 SDK
-  - Windows Universal CRT
-  - Graphics Debugger and GPU Profiler for DirectX
-  - Developer Analytics Tools
-  - Git for Windows
-  - NuGet Package manager
-  - GitHub extention for Visual Studio
-  - C++ 2019 redistoributable package
-  - C++ 2019 redistoributable package updater
-  - MSBuild
-  - CMake for Windows
-  - IntelliCode
-2. Install [WDK KMDF](https://docs.microsoft.com/ja-jp/windows-hardware/drivers/download-the-wdk)
-3. Install [vcpkg](https://github.com/Microsoft/vcpkg)
-4. Install packages with vcpkg.
-  - OpenSSL
-  - SDL2 SDL2_mixer SDL2_ttf
-  - libusb
-5. Install [Ninja](http://www.projectmanager.ninja/home.html)
+1. Call `np2_host_open(NULL)` for the desktop defaults or pass a UTF-8 path
+   to a readable configuration file. The file's directory is the initial
+   BIOS directory. The library skips the desktop menu, configuration writes
+   and automatic resume files.
+2. Call `np2_host_step()` from the GUI event loop. Each call pumps events
+   and runs at most one frame. On `NP2_HOST_OK`, schedule another call.
+   On `NP2_HOST_WAIT`, yield before calling again.
+3. Use `np2_host_set_paused(1)` to pause and `np2_host_set_paused(0)` to
+   resume. Keep stepping while paused so the window can repaint and close.
+   `np2_host_reset()` resets the machine and preserves the pause state.
+4. On `NP2_HOST_EXIT`, stop scheduling calls and call `np2_host_close()`.
+   You can also close directly. Closing twice is safe.
 
-#### Build
-1. Start VisualStudio 2022 (and without code).
-2. File -> Open -> CMake -> CMakeLists.txt in NP2kai directory.
-3. Build -> Build all.
-4. Output np21kai_windows.exe in out directory.
+On `NP2_HOST_ERROR`, copy the UTF-8 text from `np2_host_error()` before
+the next operation. If a selected device fails, close the session before
+retrying. The library reports the failure to the GUI without opening a
+dialog or substituting another device.
 
-- CMake options of VisualStudio 2022 port (*=default)
+## Video output
 
-|name|value|work|output|
-|:---:|:---:|:---:|:---:|
-|BUILD_I286|ON|Build i286|NP2kai_windows|
-|BUILD_I286|OFF*|Build IA-32|NP21kai_windows|
-|BUILD_HAXM|ON|Build IA-32 HAXM|NP21kai_HAXM_windows|
+The SDL desktop owns the window and passes it to the native C renderer in
+[platform/sdl/video/np2_video.h](platform/sdl/video/np2_video.h). The renderer accepts
+RGB565 and XRGB8888 frames. The screen menu can switch between windowed and
+fullscreen display or rotate the image left or right. These changes reuse
+the window and renderer. The Win32 frontend keeps Direct3D and DirectDraw.
 
-#### Install binary
-1. Locate .exe file anywhere.
-2. Locate BIOS files to .exe same filder.
-</div></details>
+| SDL configuration key | Meaning |
+| --- | --- |
+| `Fullscreen` | Set to `true` to start fullscreen. |
+| `Rotation` | 0 for normal, 1 for 90° left, 2 for 90° right. |
+| `SkpFrame` | 0 for automatic pacing, 1 to draw every frame, 2–255 to draw one frame per interval. |
+| `s_NOWAIT` | Set to `true` to run without waiting for the frame clock. |
 
-### SDL
+## Native timing and threads
 
-<details><summary>
-SDL
-</summary><div>
+The SDL desktop uses a monotonic millisecond clock for waits. The core uses
+the performance counter and its frequency for high-resolution timing. The
+Windows frontend keeps its existing timer selection. Guest calendar time
+still comes from the host clock.
 
-#### Install tools
-- MSYS2
-1. Install MSYS2 64bit.
-2. Run MSYS2 64bit console.
-3. Run the following command:
-```
-pacman -S git cmake make mingw-w64-x86_64-toolchain mingw-w64-x86_64-ntldd mingw-w64-x86_64-SDL2 mingw-w64-x86_64-SDL2_mixer mingw-w64-x86_64-SDL2_ttf mingw-w64-x86_64-SDL mingw-w64-x86_64-SDL_mixer mingw-w64-x86_64-SDL_ttf mingw-w64-x86_64-openssl mingw-w64-x86_64-libusb
-```
-- Linux (Debian-based)
-1. Run the following command:
-```
-sudo apt install git cmake ninja-build build-essential libsdl2-dev libsdl2-mixer-dev libsdl2-ttf-dev libsdl1.2-dev libsdl-mixer1.2-dev libsdl-ttf2.0-dev libusb-1.0-0-dev libssl-dev
-```
-- macOS
-1. Install XCode and brew.
-2. Run the following command:
-```
-sudo brew install cmake ninja sdl sdl_mixer sdl_ttf sdl2 sdl2_mixer sdl2_ttf libusb
-```
+The examples in [tests/sample/np2_thread/](tests/sample/np2_thread/) and
+[tests/sample/np2_tickcount/](tests/sample/np2_tickcount/) link against
+`np2_runtime` and SDL3. Each returns zero on success. The queue example covers
+closing a queue, draining it and reusing a full ring.
 
-#### Build
-1. Change directory to NP2kai.
-```
-cd NP2kai
-```
-2. Make work directory.
-```
-mkdir build
-```
-3. Generate the makefile.
-```
-cmake . -B build -D BUILD_SDL=ON
-```
-4. Step into `build` and compile the program.
-```
-cd make
-make -j
-```
+## SDL3 desktop input
 
-- CMake options of SDL port (*=default)
+Use F11 or the middle mouse button to open or close the menu. The arrow keys
+and Enter navigate the menu. Escape closes it. Opening the menu or switching
+away from the window releases held keys and mouse buttons and centers the
+emulated joystick.
 
-|name|value|work|output|
-|:---:|:---:|:---:|:---:|
-|BUILD_SDL|ON(*)|Build SDL port||
-|USE_SDL2|ON*|Build with SDL2|sdlnp21kai|
-|USE_SDL2|OFF|Build with SDL|sdlnp21kai_sdl1|
-|USE_SDL_MIXER|ON*|Build with SDL_mixer or SDL2_mixer||
-|USE_SDL_TTF|ON*|Build with SDL_ttf or SDL2_ttf||
-|BUILD_I286|ON|Build i286|sdlnp2kai|
-|BUILD_I286|OFF*|Build IA-32|sdlnp21kai|
-|BUILD_HAXM|ON|Build IA-32 HAXM|sdlnp21kai_HAXM|
+Joystick input is off by default. Set `Joystick=true` in the INI file to
+enable it. An empty `Joy1_dev` selects device zero and uses its SDL gamepad
+mapping if available. To select a device by its raw joystick index, run
+`sdlnp21kai --list-joysticks` and set `Joy1_dev` to the listed number.
+Indices start at zero and can change when devices are reconnected.
 
-  - BUILD_SDL=ON default on macOS
+| INI key | Meaning |
+| --- | --- |
+| `keyboard` | PC keyboard layout, `101` or `106`. |
+| `Joy1amap` | Horizontal and vertical axes, in hexadecimal. Default `00 01`. |
+| `Joy1bmap` | Four button indices, in hexadecimal. Default `00 01 ff ff`. |
+| `Joy1_btn` | PC-98 button assignments. Default `01 02 05 06` maps the last two slots to rapid fire. |
+| `ANLG_JOY` | Use analog axes for the emulated game port on supported boards. |
 
-#### Install binary
-1. Install to `/usr/local/bin/`
-```
-make install
-```
-2. Locate BIOS files to `~/.config/sdlnp21kai`
-3. Run SDL NP2kai.
-```
-sdlnp21kai
-```
-- NP2 menu is shown with F11 or the middle mouse button, in order to swap FDD/HDD diskimages.
-</div></details>
+Use `ff` to disable an axis or button slot. If the selected device cannot be
+opened or is disconnected, the emulator reports the error and stops reading
+that device. Reconnect it and reset the emulator to retry. If the device
+number changed, update the INI file and restart.
 
-### Emscripten
+## Audio output
 
-<details><summary>
-Emscripten
-</summary><div>
+Both frontends mix game audio, floppy seeks and the board relay into one
+stereo playback device. The Win32 configuration dialog lists the available
+devices. Choose `Default` to follow the system or select a device and reset.
+On the SDL desktop, run `sdlnp21kai --list-audio-devices` and copy the full
+name into `snddev_n` in the INI file before starting the emulator.
 
-#### Install tools
-- MSYS2
-1. Install [Emscripten](https://emscripten.org/).
-2. Run MSYS2 64bit console
-3. Run the following command:
-```
-pacman -S git cmake make
-```
-- Linux
-1. Install [Emscripten](https://emscripten.org/).
-2. Run the following command:
-```
-sudo apt install git cmake build-essential
-```
-- macOS
-1. Install [Emscripten](https://emscripten.org/).
-2. Install XCode and brew.
-3. Run the following command:
-```
-sudo brew install cmake
-```
+| INI key | Meaning |
+| --- | --- |
+| `sounddrv` | SDL desktop playback driver, `SDL` or `nosound`. |
+| `snddev_n` | Empty follows the system. A name must match exactly one device. |
+| `volume_M` | Game volume from 0 to 100. |
+| `Seek_Snd` | Enables floppy seek sounds. |
+| `Seek_Vol` | Shared hardware effects level from 0 to 100. |
+| `FDDSndVol` | Floppy level from 0 to 200 percent, initially 100. |
+| `BrdSndVol` | Relay level from 0 to 200 percent, initially 100. |
 
-#### Build
-1. Change directory to NP2kai.
-```
-cd NP2kai
-```
-2. Make work directory, and step in.
-```
-mkdir build
-cd build
-```
-3. Generate Makefile.
-```
-emcmake cmake ..
-```
-4. Make.
-```
-make -j
-```
+If the selected device is missing, ambiguous, disconnected or cannot open,
+the frontend reports the error and stops playback. It keeps the saved name.
+Reconnect the device and reset, or change the selection. The same error
+appears if the system has no default output. The old `snddev_t`, `FDDSndDev`
+and `BrdSndDev` settings are ignored. A previous `snddev_n` still works
+when it matches a unique SDL3 device name.
 
-- CMake options of Emscripten port (*=default)
-
-|name|value|work|output|
-|:---:|:---:|:---:|:---:|
-|USE_SDL2|ON*|Build with SDL2|emnp21kai.html|
-|USE_SDL2|OFF|Build with SDL|emnp21kai_sdl1.html|
-|USE_SDL_MIXER|ON*|Build with SDL2_mixer||
-|USE_SDL_TTF|ON*|Build with SDL2_ttf||
-|BUILD_I286|ON|Build i286|emnp2kai.html|
-|BUILD_I286|OFF*|Build IA-32|emnp21kai.html|
-
-  - Emscripten SDL1 port cannot be with SDL_mixer and SDL_ttf
-
-#### Run
-1. Run on emrun.
-```
-emrun <Emscripten NP2kai filename>.html
-```
-</div></details>
-
-### OpenDingux
+## BIOS, fonts and configuration
 
 <details><summary>
-OpenDingux
-</summary><div>
-
-#### Install tools
-- GCW0
-1. Install host toolchain to /opt/gcw0-toolchain with [buildroot](https://github.com/OpenDingux/buildroot).
-- RG350
-1. Install host toolchain to /opt/rg350-toolchain with [RG350_buildroot](https://github.com/tonyjih/RG350_buildroot).
-2. [patch](https://raw.githubusercontent.com/AZO234/RAcross_linux/master/RG350_buildroot.patch).
-- RS90
-1. Install host toolchain to /opt/rs90-toolchain with [buildroot](https://github.com/OpenDingux/buildroot).
-
-#### Build
-1. Change directory to NP2kai.
-```
-cd NP2kai
-```
-2. Make work directory, and step in.
-```
-mkdir build
-cd build
-```
-3. Generate the makefile.
-- GCW0
-```
-cmake .. -D BUILD_OPENDINGUX_GCW0=ON
-```
-- RG350
-```
-cmake .. -D BUILD_OPENDINGUX_RG350=ON
-```
-- RS90
-```
-cmake .. -D BUILD_OPENDINGUX_RS90=ON
-```
-4. Make.
-```
-make -j
-```
-
-- CMake options of OpenDingux port (*=default)
-
-|name|value|work|output|
-|:---:|:---:|:---:|:---:|
-|BUILD_OPENDINGUX_GCW0|ON|Build OpenDingux GCW0|np21kai_gcw0.opk|
-|BUILD_OPENDINGUX_RG350|ON|Build OpenDingux RG350|np21kai_rg350.opk|
-|BUILD_OPENDINGUX_RS90|ON|Build OpenDingux RS90|np21kai_rs90.opk|
-|USE_SDL2|ON*|Build with SDL2|&lt;machine&gt;_np21kai.opk|
-|USE_SDL2|OFF|Build with SDL|&lt;machine&gt;_np21kai_sdl1.opk|
-|USE_SDL_MIXER|ON*|Build with SDL_mixer or SDL2_mixer||
-|USE_SDL_TTF|ON*|Build with SDL_ttf or SDL2_ttf||
-|BUILD_I286|ON|Build i286|np2kai_&lt;machine&gt;.opk|
-|BUILD_I286|OFF*|Build IA-32|np21kai_&lt;machine&gt;.opk|
-
-  - RS90 port cannot be with SDL2
-  - RS90 port cannot be with SDL_ttf
-</div></details>
-
-## About libretro port
-
-<details><summary>
-BIOS files location
+BIOS and rhythm files
 </summary><div>
 
 - bios.rom
@@ -364,16 +254,12 @@ BIOS files location
 - 2608_tom.wav
 - 2608_rim.wav
 
-BIOS files locate in 'np2kai' directory at BIOS directory (configured by RetroArch).<br>
-Configure file (np2kai.cfg) is made in 'np2kai' BIOS directory.<br>
-
 To get BIOS files, you need actual PC-98 machine.<br>
 Start MS-DOS on the actual PC-98 and execute the GETBIOS command<br>
 (included in the tools/np2tool/np2tool.zip floppy image)<br>
 to create BIOS files.<br>
 
 Rhythm sound files are dumped from PC-98 machine with FM sound gen.<br>
-You can get sound files from [here](https://github.com/Abdess/retroarch_system/tree/libretro/NEC%20-%20PC-98).
 </div></details>
 
 <details><summary>
@@ -409,120 +295,6 @@ You can use 'Noto Sans Mono CJK' or 'MS Gothic'(Japanese).
 </div></details>
 
 <details><summary>
-NP2 menu (different libretro menu)
-</summary><div>
-
-NP2 menu is shown F12 or mouse middle button or L2.<br>
-NP2 menu can swap FDD/HDD diskimages.(Swapping HDD need reset.)<br>
-</div></details>
-
-<details><summary>
-Mounting/Swaping Disk and HDD/CD mounting at start
-</summary><div>
-
-Using .m3u file listed floppy disk images,<br>
-You can use libretro swap interface.<br>
-(This file must be wiritten in UTF-8.)<br>
-(On libretro m3u file supported is not in core now.)
-```
-1st.d88
-2nd.d88
-3rd.d88
-```
-1st image is mouted to FDD1, 2nd image is mouted to FDD2.<br>
-(Not suitable when using only one FDD1 drive. Use NP2 menu.)<br>
-To swap FDD2 imagefile, open the libretro menu when the core is running,<br>
-'Disk Control' -> 'Disk Cycle Tray Status' (eject) -> 'Disk Index' -> 'Disk Cycle Tray Status' (disk set)<br>
-So, to swap FDD1 imagefile, libretro 'Option' menu -> 'Swap Disks on Drive' set 'FDD1'<br>
-
-HDD/CD image can't be wiritten in .m3u file <br>
-You can write to .cmd file commandline,<br>
-(This file must be wiritten in UTF-8.)
-```
-np2kai fdilocation/aaa.fdi hdilocation/bbb.hdi isolocation/ccc.iso
-```
-'aaa.fdi' is mounted to FDD1,<br>
-'bbb.hdi' is mounted to HDD1,<br>
-'ccc.iso' is mounted to CD drive.<br>
-(Determined by extension)<br>
-
-.m3u files can written in .cmd file.<br>
-Then, You can FDs+HD and FDs+CD contents file.
-</div></details>
-
-<details><summary>
-Using mouse (Joypad mouse mode)
-</summary><div>
-
-Mouse cursor moving is always enable with mouse on PC.<br>
-
-If mouse cannot use on a game,<br>
-check mouse driver for the game or included in MS-DOS is loaded by CONFIG.SYS.<br>
-(Or MS-DOS's mouse driver inhibit the game only mouse driver.)<br>
-<code>DEVICE=A:&yen;DOS&yen;MOUSE.SYS</code>
-
-Mouse cursor moving and left-button be able to controled with joypad stick.<br>
-Switch Stick2Mouse mode in config to 'L-stick' or 'R-stick(default)'.<br>
-- Stick: mouse move
-- Thumb: mouse left button
-- ClickShift+Thumb: mouse right button
-ClickShift button is assigned to R1 default.<br>
-
-To using digital pad, switch 'Joypad mode' in config to 'Mouse'.<br>
-Mouse cursor is able to move with joypad's digital button also.<br>
-- D-UP/DOWN/LEFT/RIGHT: mouse move
-- B button: mouse left button
-- A button: mouse right button
-- R button: mouse speed up durling hold
-</div></details>
-
-<details><summary>
-Using keyboard (Joypad Keyboard mode)
-</summary><div>
-
-Keyboard is able to control with joypad.<br>
-Switch 'Joypad mode' in config to 'Arrows' or 'Keypad' (or 'Manual keyboard').<br>
-
-- D-UP/DOWN/LEFT/RIGHT: Arrow key or Keypad(2468) key
-
-(No notation)
-- B button: Z key
-- A button: X key
-- X button: Space key
-- Y button: left Ctrl key
-
-(3 button)
-- B button: X key
-- A button: C key
-- X button: Space key
-- Y button: Z key
-<br>
-
-- L button: Backspace key
-- R button: right Shift key
-- Select button: Escape key
-- Start button: Return key
-
-By setting 'Manual Kayboard', you can custom keycode for button.<br>
-Change 'lrjoybtn' value in system/np2kai/np2kai.cfg.<br>
-This value is little endian and 12 values ​​of 16bits(2Bytes) are arranged.<br>
-Write the key code of RETROK (see libretro.h) to this value.<br>
-The order is D-UP/DOWN/LEFT/RIGHT/A/B/X/Y/L/R/Select/Start.
-</div></details>
-
-<details><summary>
-Using ATARI joypad (Joypad ATARI mode)
-</summary><div>
-
-By setting 'ATARI joypad', you can use ATARI joypad port.
-
-- A button: A button
-- B button: B button
-- X button: Rapid A button
-- Y button: Rapid B button
-</div></details>
-
-<details><summary>
 Tuning performance
 </summary><div>
 
@@ -541,102 +313,34 @@ Tuning performance
 - How to set GDC 2.5MHz/5MHz?
 1. Press End key(assigned Help key) + reset
 2. Select 'ディップスイッチ２'(DIP switch 2)
-- How to key typing?
-  There are two ways:
-  1. Map the 'enable hotkeys' hotkey in settings > input > input hotkey binds and RetroArch will stop listening for hotkeys unless/until you hold that button/key
-  2. Enable the "game focus mode" (mapped to scroll_lock by default) and it will send all of your inputs to the core instead of the frontend. However, some people have reported having trouble getting out of game focus mode.
-  (Thanks hasenbanck)
   </div></details>
 
-## Keyboard mapping (libretro)
-
 <details><summary>
-Common
+RetroPie with SDL3
 </summary><div>
 
-|PC-98key|key|problem|menu|
-|:---:|:---:|:---:|:---:|
-|STOP|Pause|||
-|COPY|PrintScreen|don't come event|implemented|
-|v.f1||can't push||
-|v.f2||can't push||
-|v.f3||can't push||
-|v.f4||can't push||
-|v.f5||can't push||
-|Kana||can't push|implemented|
-|GRPH|RCtrl|||
-|NFER|LAlt|||
-|XFER|RAlt|||
-|HOME/CLR|Home|||
-|HELP|End|||
-|KP=|KP=|can't push|implemented|
-|KP.|KP.|don't come event|implemented|
-</div></details>
-
-<details><summary>
-JP106 keyboard(default)
-</summary><div>
-
-|PC-98key|key|info|menu|
-|:---:|:---:|:---:|:---:|
-|￥ \|￥ \|don't come event|implemented|
-|_ _||L2? Menu has open?|implemented|
-</div></details>
-
-<details><summary>
-US101 keyboard
-</summary><div>
-
-|PC-98key|key|info|menu|
-|:---:|:---:|:---:|:---:|
-|2 "|2 @|two event 0x02,0x2A||
-|￥ \|\\ \|||
-|@ `|` ~|don't come event|implemented|
-|; +|; :|||
-|: *|' "|||
-|_ _||can't push|implemented|
-</div></details>
-
-<details><summary>
-Setting to RetroPie
-</summary><div>
-
-1. Install Japanese font. (umefont need SDL2 port only)
+1. Install the Japanese font.
 ```
 sudo apt-get install fonts-droid fonts-horai-umefont
 ```
-2. Locate libretro & SDL2 port files.
+2. Install the SDL3 executable from your build directory.
 ```
-sudo mkdir /opt/retropie/libretrocores/lr-np2kai
-sudo cp np2kai_libretro.so /opt/retropie/libretrocores/lr-np2kai/
-sudo mkdir /opt/retropie/emulators/np2kai
-sudo cp np2kai /opt/retropie/emulators/np2kai/
-sudo touch /opt/retropie/emulators/np2kai/np2kai.cfg
-sudo chmod 666 /opt/retropie/emulators/np2kai/np2kai.cfg
+sudo mkdir -p /opt/retropie/emulators/np2kai
+sudo cp sdlnp21kai /opt/retropie/emulators/np2kai/np2kai
 ```
-3. Write & locate retroarch.cfg.
+3. Put the BIOS files in `~/.config/sdlnp21kai/` or, if set, `$XDG_CONFIG_HOME/sdlnp21kai/`.
+4. Link the font in the BIOS directory.
 ```
-sudo vi /opt/retropie/configs/pc98/retroarch.cfg`
+ln -s /usr/share/fonts/truetype/horai-umefont/ume-ugo4.ttf "${XDG_CONFIG_HOME:-$HOME/.config}/sdlnp21kai/default.ttf"
 ```
-Settings made here will only override settings in the global retroarch.cfg if placed above the #include line
+5. Install the carbon-mod theme for Japanese text.
 ```
-input_remapping_directory = "/opt/retropie/configs/pc98/"
-#include "/opt/retropie/configs/all/retroarch.cfg"
-```
-4. Locate the BIOS files.
-  BIOS files are located in "&tilde;/RetroPie/BIOS/np2kai/" directory <br>and "/opt/retropie/emulators/np2kai/".
-5. Make shortcut to Japanese font. (SDL2 port only)
-```
-sudo ln -s /usr/share/fonts/truetype/horai-umefont/ume-ugo4.ttf /opt/retropie/emulators/np2kai/default.ttf
-```
-6. Add "carbon-mod". (Japanese nize)
-```
-git clone https://github.com/eagle0wl/es-theme-carbon.git`
+git clone https://github.com/eagle0wl/es-theme-carbon.git
 sudo cp -r ./es-theme-carbon /etc/emulationstation/themes/carbon-mod
 ```
-7. Add to "/etc/emulationstation/es_systems.cfg" writing.
+6. Add the PC-98 entry to /etc/emulationstation/es_systems.cfg.
 ```
-sudo nano /etc/emulationstation/es_systems.cfg`
+sudo nano /etc/emulationstation/es_systems.cfg
 ```
 ```
       </system>
@@ -652,25 +356,24 @@ sudo nano /etc/emulationstation/es_systems.cfg`
       </system>
       <system>
 ```
-8. Add to "/opt/retropie/configs/pc98/emulators.cfg" writing.
+7. Set the SDL executable as the default emulator in /opt/retropie/configs/pc98/emulators.cfg.
 ```
 cd /opt/retropie/configs
-sudo mkdir pc98
+sudo mkdir -p pc98
 cd pc98
 sudo nano emulators.cfg
 ```
 ```
-np2kai="/opt/retropie/emulators/np2kai %ROM%"
-lr-np2kai="/opt/retropie/emulators/retroarch/bin/retroarch -L /opt/retropie/libretrocores/lr-np2kai/np2kai_libretro.so --config /opt/retropie/configs/pc98/retroarch.cfg %ROM%"
-<br><br>default="lr-np2kai"
+np2kai="/opt/retropie/emulators/np2kai/np2kai %ROM%"
+default="np2kai"
 ```
-9. Launch ES and set "CARBON-MOD" to "THEME-SET".
+8. Launch ES and set "CARBON-MOD" to "THEME-SET".
 </div></details>
 
 ## Informaion
 
 <details><summary>
-Key-repeat (libretro and SDL)
+Key repeat (SDL)
 </summary><div>
 
 To use Key-repeat, enable it in the menu.<br>
@@ -945,70 +648,6 @@ Filter's parameters are set to 'vf1_p(profile no)_p(filter no)' to 8 params.
 |7|RGB smoothing|5-25:Radius*10<br>(default 5)|1/3/5:Sample count<br>(default 3)|0-128:Merge R diff<br>(default 30)|0-128:Merge G diff<br>(default 30)|0-128:Merge B diff<br>(default 30)|Weight 0:Same/1:Linear/2:Sign<br>(default 0)|
 
 HSV/RGB smoothing is heavy to work.<br>
-</div></details>
-
-
-#### MIDI sound (libretro)
-
-<details><summary>
-Common
-</summary><div>
-
-Set RetroArch's 'Setting' -&gt; 'Audio' -&gt; 'MIDI' -&gt; 'Output' -&gt; '(MIDI device)' in menu.
-</div></details>
-
-<details><summary>
-Windows
-</summary><div>
-
-NP2kai can use 'Microsoft GS Wavetable Synth'.<br>
-NP2kai can use external MIDI sound generator with UM-1(USB-MIDI interface).<br>
-</div></details>
-
-<details><summary>
-Linux
-</summary><div>
-
-<details><summary>
-External MIDI
-</summary><div>
-
-NP2kai can use external MIDI sound generator with UM-1(USB-MIDI interface).<br>
-</div></details>
-
-<details><summary>
-Timidity++ (software MIDI synthesizer)
-</summary><div>
-
-NP2kai can software synthesizer Timidity++ as ALSA Virtual MIDI.<br>
-
-1. Install Timidity++ and fluid-soundfont
-```
-sudo apt install timidity timidity-interfaces-extra fluid-soundfont-gm fluid-soundfont-gs
-```
-2. Edit timidity.cfg
-```
-sudo nano /etc/timidity/timidity.cfg
-```
-```
-#source /etc/timidity/freepats.cfg<br>
-source /etc/timidity/fluidr3_gm.cfg
-```
-3. Restart timidity
-```
-sudo service timidity restart
-```
-4. Run timidity daemon output to ALSA.
-```
-timidity -iA -B2,8 -Os &
-```
-
-5. It maybe able to select 'Timidity port 0' RetroArch's MIDI device.
-
-Next boot computer, you command from 4.
-You can write to .profile, but Timidity daemon spend a bit CPU performance.
-</div></details>
-
 </div></details>
 
 ## Release
@@ -1298,11 +937,8 @@ You can write to .profile, but Timidity daemon spend a bit CPU performance.
 
 ## ToDo
 
-### SDL2
+### SDL3
   - lvgl ?
-
-### libretro
-  - font.bmp
 
 ### Windows
   - local UTF-8 to Wide conversion

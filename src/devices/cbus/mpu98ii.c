@@ -1250,7 +1250,7 @@ void mpu98ii_callback(void) {
 			setrecvdata(data);
 #ifdef MIDIIN_DEBUG
 			if(testseqpos == sizeof(testseq) - 1){
-				time = GetTickCount();
+				time = GETTICK();
 				testseq[1] = rand() & 0x7f;
 			}
 			testseqpos = (testseqpos + 1) % sizeof(testseq);

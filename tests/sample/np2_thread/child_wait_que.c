@@ -1,63 +1,59 @@
 /* === NP2 threading library === (c) 2019 AZO */
-/* child wait queue sample */
+#include "../../../platform/shared/runtime/np2_thread.h"
+#include "../../../platform/shared/runtime/np2_waitqueue.h"
+#include <stdlib.h>
 
-/* --- Windows --- */
-/* > cl /Fechild_wait_que.exe -DSUPPORT_NP2_THREAD -DNP2_THREAD_WIN \ */
-/*   child_wait_que.c ../../../src/common/generic/np2_thread.c */
-/* --- POSIX --- */
-/* $ gcc -o child_wait_que -DSUPPORT_NP2_THREAD -DNP2_THREAD_POSIX \ */
-/*   child_wait_que.c ../../../src/common/generic/np2_thread.c -lpthread */
-/* --- SDL2 --- */
-/* $ gcc -o child_wait_que -DSUPPORT_NP2_THREAD -DNP2_THREAD_SDL2 \ */
-/*   child_wait_que.c ../../../src/common/generic/np2_thread.c  `sdl2-config --cflags --libs` */
-
-#include <stdio.h>
-#include <string.h>
-
-#include "../../../src/common/generic/np2_thread.h"
-
-NP2_Semaphore_t sem;
-NP2_WaitQueue_t que;
-
-void* child_wait_que(void* param) {
-  void* wait_param;
-
-  while(1) {
-    NP2_WaitQueue_Shift_Wait(&que, &sem, &wait_param);
-    printf("called parent!\n");
-    free(wait_param);
-  }
-
-/* not run */
-  NP2_Thread_Exit(NULL);
-
-  return NULL;
+static void *consume(void *arg) {
+	NP2_WaitQueue_t *queue = arg;
+	void *item;
+	int count = 0;
+	while (NP2_WaitQueue_Shift_Wait(queue, &item)) {
+		count++;
+		free(item);
+	}
+	return count == 2 ? queue : NULL;
 }
 
-void main(void) {
-	int i;
+static int check_pointers(NP2_WaitQueue_t *queue) {
+	NP2_Thread_t thread;
+	void *result = NULL;
+	void *item;
+	int ok;
+	if (!queue)
+		return 0;
+	if (NP2_WaitQueue_Shift(queue, &item) || !NP2_Thread_Create(&thread, consume, queue)) {
+		NP2_WaitQueue_Destroy(queue);
+		return 0;
+	}
+	item = malloc(1);
+	if (item && NP2_WaitQueue_Append(queue, item))
+		NP2_WaitQueue_Append(queue, NULL);
+	else
+		free(item);
+	NP2_WaitQueue_Close(queue);
+	NP2_Thread_Wait(&thread, &result);
+	ok = result == queue;
+	NP2_WaitQueue_Destroy(queue);
+	return ok;
+}
 
-  NP2_Thread_t thread;
-  void* wait_param;
+static int check_integers(void) {
+	NP2_WaitQueue_t *queue = NP2_WaitQueue_RingInt_Create(1);
+	int value, ok;
+	if (!queue)
+		return 0;
+	ok = NP2_WaitQueue_RingInt_Append(queue, 0) && !NP2_WaitQueue_RingInt_Append(queue, 1) &&
+	     NP2_WaitQueue_RingInt_Shift(queue, &value) && value == 0 &&
+	     NP2_WaitQueue_RingInt_Append(queue, 2);
+	NP2_WaitQueue_Close(queue);
+	ok = ok && !NP2_WaitQueue_RingInt_Append(queue, 3) &&
+	     NP2_WaitQueue_RingInt_Shift_Wait(queue, &value) && value == 2 &&
+	     !NP2_WaitQueue_RingInt_Shift_Wait(queue, &value);
+	NP2_WaitQueue_Destroy(queue);
+	return ok;
+}
 
-  memset(&que, 0, sizeof(NP2_WaitQueue_t));
-  NP2_WaitQueue_Ring_Create(&que, 10);
-//  NP2_WaitQueue_List_Create(&que);
-  NP2_Semaphore_Create(&sem, 1);
-
-  NP2_Thread_Create(&thread, &child_wait_que, NULL);
-
-  while(1) {
-    i = rand() % 1000;
-    printf("sleep %dms\n", i);
-    NP2_Sleep_ms(i);
-    printf("call child...\n");
-    wait_param = malloc(256);
-    NP2_WaitQueue_Append(&que, &sem, wait_param);
-  }
-
-/* not run */
-  NP2_Thread_Wait(&thread, NULL);
-  NP2_Thread_Destroy(&thread);
-  NP2_Semaphore_Destroy(&sem);
+int main(void) {
+	return !(check_integers() && check_pointers(NP2_WaitQueue_Ring_Create(2)) &&
+	         check_pointers(NP2_WaitQueue_List_Create()));
 }

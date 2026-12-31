@@ -56,7 +56,11 @@ typedef struct {
 	HBITMAP hBmpBuf; // バッファビットマップ（常に等倍）
 	HDC     hDCBuf; // バッファのHDC
 #else
-	unsigned int* pBuffer;
+	/* Borrowed from the accelerator until the synchronous blit finishes. */
+	const UINT8 *pixels;
+	int pitch;
+	int bpp;
+	UINT32 palette[256];
 #endif
 	NP2WAB_DrawFrame drawframe; // 画面描画関数。hDCBufにアクセラレータ画面データを転送する。
 	int curWidth; // 実際に確保済み領域サイズ(幅)

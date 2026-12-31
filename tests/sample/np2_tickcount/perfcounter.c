@@ -1,41 +1,17 @@
 /* === NP2 threading library === (c) 2019 AZO */
-/* performance counter sample (to stop, Ctrl+C) */
-
-/* --- Windows --- */
-/* > cl /Feperfcounter.exe -DNP2_WIN perfcounter.c ../../../src/common/generic/np2_tickcount.c */
-/* --- SDL --- */
-/* $ gcc -o perfcounter -DUSE_SDL perfcounter.c ../../../src/common/generic/np2_tickcount.c \ */
-/*   `sdl2-config --cflags --libs` */
-
+#include "../../../platform/shared/runtime/np2_tickcount.h"
+#include <inttypes.h>
 #include <stdio.h>
-#if defined(NP2_WIN)
-#include <windows.h>
-#endif
-#if defined(USE_SDL)
-#if USE_SDL >= 3
-#include <SDL3/SDL.h>
-#elif USE_SDL == 2
-#include <SDL2/SDL.h>
-#else
-#include <SDL/SDL.h>
-#endif
-#endif
 
-#include "../../../src/common/generic/np2_tickcount.h"
-
-void main(void) {
-#if defined(USE_SDL)
-  SDL_Init(SDL_INIT_EVERYTHING);
-#endif
-  NP2_TickCount_Initialize();
-
-#if defined(NP2_WIN)
-  printf("Count      : %lld\n",    NP2_TickCount_GetCount());
-  printf("Frequency  : %lld Hz\n", NP2_TickCount_GetFrequency());
-  printf("Count(run) : %lld\n",    NP2_TickCount_GetCountFromInit());
-#else
-  printf("Count      : %ld\n",    NP2_TickCount_GetCount());
-  printf("Frequency  : %ld Hz\n", NP2_TickCount_GetFrequency());
-  printf("Count(run) : %ld\n",    NP2_TickCount_GetCountFromInit());
-#endif
+int main(void) {
+	int64_t frequency, elapsed;
+	uint64_t start;
+	NP2_TickCount_Initialize();
+	frequency = NP2_TickCount_GetFrequency();
+	start = NP2_TickCount_Milliseconds();
+	NP2_Sleep_ms(10);
+	elapsed = NP2_TickCount_GetCountFromInit();
+	printf("Frequency: %" PRId64 " Hz\n", frequency);
+	printf("Elapsed: %" PRId64 " ticks\n", elapsed);
+	return frequency <= 0 || elapsed <= 0 || NP2_TickCount_Milliseconds() <= start;
 }

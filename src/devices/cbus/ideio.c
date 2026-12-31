@@ -377,6 +377,7 @@ static void drvreset(IDEDRV drv) {
   }
 }
 
+#if !defined(NP2_HOST_SHARED)
 static void panic(const char *str, ...) {
 
   char buf[2048];
@@ -389,6 +390,7 @@ static void panic(const char *str, ...) {
   msgbox("ide_panic", buf);
   exit(1);
 }
+#endif
 
 // ----
 
@@ -1262,7 +1264,12 @@ static void IOOUTCALL ideio_o64e(UINT port, REG8 dat) {
 #endif
 
   default:
+#if defined(NP2_HOST_SHARED)
+    /* Reject the guest command without terminating the host process. */
+    cmdabort(drv);
+#else
     panic("ideio: unknown command %.2x", dat);
+#endif
     break;
   }
   (void)port;

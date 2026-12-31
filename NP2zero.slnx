@@ -1,0 +1,9 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="platform/avalonia/NP2.Desktop.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="platform/sdl/windows/NP2.Core.vcxproj" Id="0ff5d03f-ba93-4d24-8ceb-246fc8ebc221" />
+</Solution>

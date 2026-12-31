@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "NP2.Desktop": {
+      "commandName": "Project",
+      "nativeDebugging": true
+    }
+  }
+}

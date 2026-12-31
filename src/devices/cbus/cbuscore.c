@@ -33,9 +33,6 @@ static const FNIORESET resetfn[] = {
 #if defined(SUPPORT_IDEIO)
 			ideio_reset,
 #endif
-#if defined(SUPPORT_NET)
-			np2net_reset,
-#endif
 #if defined(SUPPORT_LGY98)
 			lgy98_reset,
 #endif
@@ -70,46 +67,46 @@ static const FNIORESET resetfn[] = {
 	};
 
 static const FNIOBIND bindfn[] = {
-			cbuspnp_bind,
+    cbuspnp_bind,
 #if defined(SUPPORT_IDEIO)
-			ideio_bind,
-#endif
-#if defined(SUPPORT_NET)
-			np2net_bind,
+    ideio_bind,
 #endif
 #if defined(SUPPORT_LGY98)
-			lgy98_bind,
+    lgy98_bind,
+#endif
+#if defined(SUPPORT_NET)
+    /* Start workers after the receive callback has been installed. */
+    np2net_bind,
 #endif
 #if defined(SUPPORT_WAB)
-			np2wab_bind,
+    np2wab_bind,
 #endif
 #if defined(SUPPORT_CL_GD5430)
-			pc98_cirrus_vga_bind,
+    pc98_cirrus_vga_bind,
 #endif
 #if defined(SUPPORT_SASI)
-			sasiio_bind,
+    sasiio_bind,
 #endif
 #if defined(SUPPORT_SCSI)
-			scsiio_bind,
+    scsiio_bind,
 #endif
 #if defined(SUPPORT_PC9861K)
-			pc9861k_bind,
+    pc9861k_bind,
 #endif
 #if defined(SUPPORT_GPIB)
-			gpibio_bind,
+    gpibio_bind,
 #endif
 #if defined(SUPPORT_PEGC)
-			pegc_bind,
+    pegc_bind,
 #endif
-			mpu98ii_bind,
+    mpu98ii_bind,
 #if defined(SUPPORT_SMPU98)
-			smpu98_bind,
+    smpu98_bind,
 #endif
 #if defined(SUPPORT_BMS)
-			bmsio_bind,
+    bmsio_bind,
 #endif
-	};
-
+};
 
 void cbuscore_reset(const NP2CFG *pConfig) {
 

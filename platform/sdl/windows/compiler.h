@@ -9,6 +9,7 @@
 #define COMPILER_H
 
 #include "common/compiler_base.h"
+#include <runtime/np2_tickcount.h>
 
 #define	msgbox(title, msg)
 
@@ -19,12 +20,9 @@
 
 #define NP2_SIZE_VGA
 
-#define	GETTICK()			SDL_GetTicks()
-#define	SDL_main			main
+#define GETTICK() ((UINT32)NP2_TickCount_Milliseconds())
 
 //#define	CPUSTRUC_MEMWAIT
-
-#define	USE_SDL_JOYSTICK
 
 #include <common/milstr.h>
 #include <trace.h>

@@ -117,13 +117,11 @@ void FileIO::Close()
 
 int32 FileIO::Read(void* dest, int32 size)
 {
-	if (!(GetFlags() & open))
+	if (size <= 0 || !(GetFlags() & open))
 		return -1;
-	
-	DWORD readsize;
-	if (!(readsize = fread(dest, 1, size, pfile)))
-		return -1;
-	return size;
+
+	const size_t count = fread(dest, 1, static_cast<size_t>(size), pfile);
+	return count ? static_cast<int32>(count) : -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -132,13 +130,11 @@ int32 FileIO::Read(void* dest, int32 size)
 
 int32 FileIO::Write(const void* dest, int32 size)
 {
-	if (!(GetFlags() & open) || (GetFlags() & readonly))
+	if (size <= 0 || !(GetFlags() & open) || (GetFlags() & readonly))
 		return -1;
-	
-	DWORD writtensize;
-	if (!(writtensize = fwrite(dest, 1, size, pfile)))
-		return -1;
-	return writtensize;
+
+	const size_t count = fwrite(dest, 1, static_cast<size_t>(size), pfile);
+	return count ? static_cast<int32>(count) : -1;
 }
 
 // ---------------------------------------------------------------------------

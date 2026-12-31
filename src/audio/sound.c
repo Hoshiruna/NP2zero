@@ -29,7 +29,6 @@ typedef struct {
 	SINT32	*buffer;
 	SINT32	*ptr;
 	UINT	samples;
-	UINT	reserve;
 	UINT	remain;
 #if defined(SUPPORT_WAVEREC)
 	WAVEFILEH rec;
@@ -44,7 +43,7 @@ static void streamreset(void) {
 
 	SNDCSEC_ENTER;
 	sndstream.ptr = sndstream.buffer;
-	sndstream.remain = sndstream.samples + sndstream.reserve;
+	sndstream.remain = sndstream.samples;
 	sndstream.cbreg = sndstream.cb;
 	SNDCSEC_LEAVE;
 }
@@ -167,42 +166,6 @@ static void streamfilewrite(UINT nSamples)
 	}
 }
 
-/**
- * fill
- * @param[in] samples The count of samples
- */
-static void filltailsample(UINT nCount)
-{
-	SINT32 *ptr;
-	UINT nOrgSize;
-	SINT32 nSampleL;
-	SINT32 nSampleR;
-
-	nCount = MIN(sndstream.remain, nCount);
-	if (nCount)
-	{
-		ptr = sndstream.ptr;
-		nOrgSize = (UINT)((ptr - sndstream.buffer) / 2);
-		if (nOrgSize == 0)
-		{
-			nSampleL = 0;
-			nSampleR = 0;
-		}
-		else
-		{
-			nSampleL = *(ptr - 2);
-			nSampleR = *(ptr - 1);
-		}
-		sndstream.ptr += nCount * 2;
-		sndstream.remain -= nCount;
-		do
-		{
-			ptr[0] = nSampleL;
-			ptr[1] = nSampleR;
-			ptr += 2;
-		} while (--nCount);
-	}
-}
 #endif	/* defined(SUPPORT_WAVEREC) */
 
 
@@ -211,7 +174,6 @@ static void filltailsample(UINT nCount)
 BRESULT sound_create(UINT rate, UINT ms) {
 
 	UINT	samples;
-	UINT	reserve;
 
 	ZeroMemory(&sndstream, sizeof(sndstream));
 	switch(rate) {
@@ -235,22 +197,21 @@ BRESULT sound_create(UINT rate, UINT ms) {
 	soundmng_reset();
 
 	soundcfg.rate = rate;
-	sound_changeclock();
 
-#if defined(SOUNDRESERVE)
-	reserve = rate * SOUNDRESERVE / 1000;
-#else
-	reserve = 0;
-#endif
-	sndstream.buffer = (SINT32 *)_MALLOC((samples + reserve) * 2 
-												* sizeof(SINT32), "stream");
+	sndstream.buffer = (SINT32 *)_MALLOC(samples * 2 * sizeof(SINT32), "stream");
 	if (sndstream.buffer == NULL) {
 		goto scre_err2;
 	}
 	sndstream.samples = samples;
-	sndstream.reserve = reserve;
 
-	SNDCSEC_INIT;
+	if (pccore.realclock)
+		sound_changeclock();
+
+	if (!SNDCSEC_INIT) {
+		_MFREE(sndstream.buffer);
+		sndstream.buffer = NULL;
+		goto scre_err2;
+	}
 	streamreset();
 	return(SUCCESS);
 
@@ -332,9 +293,9 @@ void sound_sync(void)
 {
 
 	UINT32	length;
+	UINT remaining;
 
-	if (sndstream.buffer == NULL)
-	{
+	if (sndstream.buffer == NULL || !soundcfg.clockbase) {
 		return;
 	}
 
@@ -348,92 +309,27 @@ void sound_sync(void)
 	{
 		return;
 	}
-#ifdef SNDCSEC_TRYENTER
-	if (length < 1024)
-	{
-		if (!SNDCSEC_TRYENTER)
-		{
-			return;
-		}
-	}
-	else 
-	{
-		SNDCSEC_ENTER;
-	}
-#else
+
+	/* Only the emulation thread advances chip time. Submit complete blocks,
+	   including when a single sync spans more than one output block. */
 	SNDCSEC_ENTER;
-#endif
+	remaining = length;
+	while (remaining) {
+		UINT count = MIN(remaining, sndstream.remain);
 #if defined(SUPPORT_WAVEREC)
-	if (sndstream.rec)
-	{
-		streamfilewrite(length);
+		if (sndstream.rec)
+			streamfilewrite(count);
+		else
+#endif
+			streamprepare(count);
+		if (!sndstream.remain) {
+			soundmng_write(sndstream.buffer, sndstream.samples);
+			sndstream.ptr = sndstream.buffer;
+			sndstream.remain = sndstream.samples;
+		}
+		remaining -= count;
 	}
-	else
-#endif	/* defined(SUPPORT_WAVEREC) */
-		streamprepare(length);
 	soundcfg.lastclock += length * soundcfg.clockbase / soundcfg.hzbase;
 	beep_eventreset();
 	SNDCSEC_LEAVE;
-
-	soundcfg.writecount += length;
-	if (soundcfg.writecount >= 100)
-	{
-		soundcfg.writecount = 0;
-		soundmng_sync();
-	}
-}
-
-static volatile int locks = 0;
-
-const SINT32 *sound_pcmlock(void) {
-
-const SINT32 *ret;
-
-	if (locks) {
-		TRACEOUT(("sound pcm lock: already locked"));
-		return(NULL);
-	}
-	locks++;
-	ret = sndstream.buffer;
-	if (ret) {
-		SNDCSEC_ENTER;
-		if (sndstream.remain > sndstream.reserve)
-#if defined(SUPPORT_WAVEREC)
-			if (sndstream.rec) {
-				filltailsample(sndstream.remain - sndstream.reserve);
-			}
-			else
-#endif	/* defined(SUPPORT_WAVEREC) */
-		{
-			streamprepare(sndstream.remain - sndstream.reserve);
-			soundcfg.lastclock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
-			beep_eventreset();
-		}
-	}
-	else {
-		locks--;
-	}
-	return(ret);
-}
-
-void sound_pcmunlock(const SINT32 *hdl) {
-
-	int		leng;
-
-	if (hdl) {
-		leng = sndstream.reserve - sndstream.remain;
-		if (leng > 0) {
-			//CopyMemory(sndstream.buffer,
-			//			sndstream.buffer + (sndstream.samples * 2),
-			//									(sndstream.samples * 2));
-			CopyMemory(sndstream.buffer,
-						sndstream.buffer + (sndstream.samples * 2),
-												leng * 2 * sizeof(SINT32));
-		}
-		sndstream.ptr = sndstream.buffer + (leng * 2);
-//		sndstream.remain = sndstream.samples + sndstream.reserve - leng;
-		sndstream.remain += sndstream.samples;
-		SNDCSEC_LEAVE;
-		locks--;
-	}
 }

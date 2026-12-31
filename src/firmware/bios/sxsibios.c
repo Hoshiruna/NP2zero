@@ -456,7 +456,7 @@ static const SXSIFUNC sasifunc[16] = {
 REG8 sasibios_operate(void) {
 
   UINT type;
-  SXSIDEV sxsi;
+  SXSIDEV sxsi = NULL; // Command 0x03 scans all drives without selecting one.
 
   if (pccore.hddif & PCHDD_IDE) {
     type = SXSIBIOS_IDE;

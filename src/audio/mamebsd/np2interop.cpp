@@ -7,6 +7,7 @@
 
 #include "np2interop.h"
 #include "ymfm_opl.h"
+#include <climits>
 #include <compiler.h>
 #include <cpucore.h>
 #include <pccore.h>
@@ -188,11 +189,12 @@ int YMF262FlagSave(void *chipptr, void *dstbuf) {
   buffer.insert(buffer.end(), (uint8_t *)&chipbsd->m_data,
                 (uint8_t *)(&chipbsd->m_data + 1));
 
-  if (dstbuf != NULL) {
-    memcpy(dstbuf, &(buffer[0]), buffer.size());
-  }
+  if (buffer.size() > static_cast<size_t>(INT_MAX))
+    return 0;
+  if (dstbuf != NULL)
+    memcpy(dstbuf, buffer.data(), buffer.size());
 
-  return buffer.size();
+  return static_cast<int>(buffer.size());
 }
 int YMF262FlagLoad(void *chipptr, void *srcbuf, int size) {
   if (!chipptr)
@@ -205,15 +207,16 @@ int YMF262FlagLoad(void *chipptr, void *srcbuf, int size) {
     return 0;
 
   // バッファサイズを取得
-  std::vector<uint8_t> dummybuffer;
-  ymfm::ymfm_saved_state saver(dummybuffer, true);
+  std::vector<uint8_t> buffer;
+  ymfm::ymfm_saved_state saver(buffer, true);
   chipcore.save_restore(saver);
-  const int fmbufsize = dummybuffer.size();
-  dummybuffer.insert(dummybuffer.end(), (uint8_t *)&chipbsd->m_data,
-                     (uint8_t *)(&chipbsd->m_data + 1));
+  const size_t fmbufsize = buffer.size();
+  if (fmbufsize > INT_MAX - sizeof(chipbsd->m_data))
+    return 0;
+  const int stateSize = static_cast<int>(fmbufsize + sizeof(chipbsd->m_data));
 
   // バッファサイズがあっていなくても通す
-  if ((size_t)size != dummybuffer.size()) {
+  if (size != stateSize) {
     // reset
     chipcore.reset();
 
@@ -222,12 +225,11 @@ int YMF262FlagLoad(void *chipptr, void *srcbuf, int size) {
     if (ret)
       return ret;
 
-    return dummybuffer.size();
+    return stateSize;
   }
 
   // データ読み取りバッファへ送る
-  std::vector<uint8_t> buffer;
-  buffer.insert(buffer.end(), (uint8_t *)srcbuf, (uint8_t *)srcbuf + fmbufsize);
+  memcpy(buffer.data(), srcbuf, fmbufsize);
 
   // 復元実行
   ymfm::ymfm_saved_state restorer(buffer, false);
@@ -238,7 +240,7 @@ int YMF262FlagLoad(void *chipptr, void *srcbuf, int size) {
   // 再生サンプリングレートはsoundcfgに合わせる
   chipbsd->m_data.playrate = soundcfg.rate;
 
-  return dummybuffer.size();
+  return stateSize;
 }
 
 #define OPL3_VOLUME_ADJUST 2
