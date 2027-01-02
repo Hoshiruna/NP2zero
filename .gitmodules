@@ -1,7 +1,0 @@
-[submodule "cmake/vst3_cmake"]
-	path = cmake/vst3_cmake
-	url = https://github.com/steinbergmedia/vst3_cmake.git
-[submodule "vst3sdk"]
-	path = third_party/vst3sdk
-	url = https://github.com/steinbergmedia/vst3sdk.git
-	shallow = true

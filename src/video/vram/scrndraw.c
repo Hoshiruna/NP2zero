@@ -161,12 +161,8 @@ const SDRAWFN	*sdrawfn;
 	ret = 0;
 #ifdef SUPPORT_WAB
 	if(np2wab.relay & 0x3){
-		np2wab_drawframe(); 
-		if(!np2wabwnd.multiwindow){
-			// XXX: ウィンドウアクセラレータ動作中は内蔵グラフィックを描画しない
-			ret = 1;
-			return(ret);
-		}
+		np2wab_drawframe();
+		return 1;
 	}
 #endif
 	surf = scrnmng_surflock();

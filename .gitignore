@@ -13,7 +13,7 @@
 *.sdf
 ipch/
 
-# MSBuild and .NET outputs. src/core/debug and platform/win32/x64 contain source.
+# MSBuild and .NET outputs. Keep src/core/debug tracked.
 /[Bb]in/
 /[Oo]bj/
 /Debug/

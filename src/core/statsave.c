@@ -68,20 +68,6 @@
 #if defined(SUPPORT_CL_GD5430)
 #include <video/wab/cirrus_vga_extern.h>
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-#include <video/wab/npdisp_statsave.h>
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-#include <video/wab/ga1280a.h>
-#ifdef __cplusplus
-extern "C" {
-#endif
-int ga1280a_sfsave(STFLAGH sfh, const SFENTRY *tbl);
-int ga1280a_sfload(STFLAGH sfh, const SFENTRY *tbl);
-#ifdef __cplusplus
-}
-#endif
-#endif
 #if defined(SUPPORT_NET)
 #include <devices/network/net.h>
 #endif
@@ -106,15 +92,7 @@ int ga1280a_sfload(STFLAGH sfh, const SFENTRY *tbl);
 
 #ifdef USE_MAME
 #ifdef USE_MAME_BSD
-#if defined(_MSC_VER)
-#if _MSC_VER < 1900
-#include <audio/mamebsdsub/np2interop.h>
-#else
 #include <audio/mamebsd/np2interop.h>
-#endif
-#else
-#include <audio/mamebsd/np2interop.h>
-#endif
 #else
 #include <audio/mame/np2interop.h>
 #endif
@@ -172,8 +150,6 @@ enum {
 #endif
   STATFLAG_SXSI,
   STATFLAG_HDRVNT,
-  STATFLAG_NPDISP,
-  STATFLAG_GA1280A,
   STATFLAG_HDRV9X,
   STATFLAG_MASK = 0x3fff,
 
@@ -973,6 +949,72 @@ static UINT GetSoundFlags(SOUNDID nSoundID) {
   }
 }
 
+	#ifdef USE_MAME
+static int save_opl3_state(STFLAGH sfh, void* chip)
+{
+	SINT32 size = chip ? YMF262FlagSave(chip, NULL) : 0;
+	if(!chip) {
+		return statflag_write(sfh, &size, sizeof(size));
+	}
+	if(size <= 0) {
+		return STATFLAG_FAILURE;
+	}
+
+	void* buffer = malloc(size);
+	if(!buffer) {
+		return STATFLAG_FAILURE;
+	}
+	int result = STATFLAG_FAILURE;
+	if(YMF262FlagSave(chip, buffer) == size &&
+		statflag_write(sfh, &size, sizeof(size)) == STATFLAG_SUCCESS) {
+		result = statflag_write(sfh, buffer, size);
+	}
+	free(buffer);
+	return result;
+}
+
+static int load_opl3_state(STFLAGH sfh, void* chip)
+{
+	SINT32 size;
+	if(statflag_read(sfh, &size, sizeof(size)) != STATFLAG_SUCCESS ||
+		size < 0 || (UINT)size > sfh->hdr.size - sfh->pos) {
+		return STATFLAG_FAILURE;
+	}
+	if(size == 0) {
+		return STATFLAG_SUCCESS;
+	}
+
+	// Consume the record even if this machine has no matching chip.
+	void* buffer = malloc(size);
+	if(!buffer) {
+		return STATFLAG_FAILURE;
+	}
+	int result = statflag_read(sfh, buffer, size);
+	if(result == STATFLAG_SUCCESS && chip && !YMF262FlagLoad(chip, buffer, size)) {
+		result = STATFLAG_FAILURE;
+	}
+	free(buffer);
+	return result;
+}
+	#endif
+
+static int load_opl3(STFLAGH sfh, const SFENTRY* tbl)
+{
+	for(size_t i = 0; i < NELEMENTS(g_opl3); ++i) {
+		if(opl3_sfload(&g_opl3[i], sfh, tbl) != STATFLAG_SUCCESS) {
+			return STATFLAG_FAILURE;
+		}
+	}
+	#ifdef USE_MAME
+	for(size_t i = 0; i < NELEMENTS(g_mame_opl3); ++i) {
+		if(load_opl3_state(sfh, g_mame_opl3[i]) != STATFLAG_SUCCESS) {
+			return STATFLAG_FAILURE;
+		}
+	}
+	#endif
+	return STATFLAG_SUCCESS;
+}
+
 static int flagsave_fm(STFLAGH sfh, const SFENTRY *tbl) {
   int ret;
   UINT nSaveFlags;
@@ -1007,36 +1049,26 @@ static int flagsave_fm(STFLAGH sfh, const SFENTRY *tbl) {
   if (nSaveFlags & FLAG_AMD98) {
     ret |= amd98_sfsave(sfh, tbl);
   }
-  if (nSaveFlags & FLAG_OPL3) {
-    for (i = 0; i < NELEMENTS(g_opl3); i++) {
-      ret |= opl3_sfsave(&g_opl3[i], sfh, tbl);
-    }
-#ifdef USE_MAME
-    {
-      void *buffer;
-      for (i = 0; i < NELEMENTS(g_mame_opl3); i++) {
-        if (g_mame_opl3[i]) {
-          SINT32 bufsize = YMF262FlagSave(g_mame_opl3[i], NULL);
-          buffer = malloc(bufsize);
-          YMF262FlagSave(g_mame_opl3[i], buffer);
-          ret |= statflag_write(sfh, &bufsize, sizeof(SINT32));
-          ret |= statflag_write(sfh, buffer, bufsize);
-          free(buffer);
-        } else {
-          SINT32 tmpsize = 0;
-          ret |= statflag_write(sfh, &tmpsize, sizeof(SINT32));
-        }
-      }
-    }
-#endif
+  if(nSaveFlags & FLAG_OPL3) {
+	  for(i = 0; i < NELEMENTS(g_opl3); i++) {
+		  ret |= opl3_sfsave(&g_opl3[i], sfh, tbl);
+	  }
+	#ifdef USE_MAME
+	  for(i = 0; i < NELEMENTS(g_mame_opl3); ++i) {
+		  if(save_opl3_state(sfh, g_mame_opl3[i]) != STATFLAG_SUCCESS) {
+			  return STATFLAG_FAILURE;
+		  }
+	  }
+	#endif
   }
-#if defined(SUPPORT_SOUND_SB16)
-  if (nSaveFlags & FLAG_SB16) {
-    datalen = sizeof(g_sb16);
-    ret |= statflag_write(sfh, &datalen, sizeof(datalen));
-    ret |= statflag_write(sfh, &g_sb16, sizeof(g_sb16));
+
+	#if defined(SUPPORT_SOUND_SB16)
+  if(nSaveFlags & FLAG_SB16) {
+	  datalen = sizeof(g_sb16);
+	  ret |= statflag_write(sfh, &datalen, sizeof(datalen));
+	  ret |= statflag_write(sfh, &g_sb16, sizeof(g_sb16));
   }
-#endif
+	#endif
   return ret;
 }
 
@@ -1103,44 +1135,24 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl) {
     if (nSaveFlags & FLAG_AMD98) {
       ret |= amd98_sfload(sfh, tbl);
     }
-    if (nSaveFlags & FLAG_OPL3) {
-      for (i = 0; i < NELEMENTS(g_opl3); i++) {
-        ret |= opl3_sfload(&g_opl3[i], sfh, tbl);
-      }
-#ifdef USE_MAME
-      for (i = 0; i < NELEMENTS(g_mame_opl3); i++) {
-        void *buffer;
-        int bufsize = 0;
-        ret |= statflag_read(sfh, &bufsize, sizeof(SINT32));
-        if (bufsize != 0) {
-          buffer = malloc(bufsize);
-          ret |= statflag_read(sfh, buffer, bufsize);
-          if (g_mame_opl3[i]) {
-            if (!YMF262FlagLoad(g_mame_opl3[i], buffer, bufsize)) {
-              free(buffer);
-              ret = STATFLAG_FAILURE;
-              break;
-            }
-          }
-          free(buffer);
-        }
-      }
-#endif
-    }
-#if defined(SUPPORT_SOUND_SB16)
-    if (nSaveFlags & FLAG_SB16) {
-      ret |= statflag_read(sfh, &datalen, sizeof(datalen));
-      if (datalen > sizeof(g_sb16))
-        return STATFLAG_FAILURE; // 旧バージョンで読めないようにしておく（コメントアウトすると読めるようになるが、ちゃんと考えて設計しないと危険）
-      ret |= statflag_read(sfh, &g_sb16, MIN(datalen, sizeof(g_sb16)));
-      if (datalen > sizeof(g_sb16)) {
-        sfh->pos += datalen - sizeof(g_sb16);
-      } else {
-        memset((UINT8 *)(&g_sb16) + datalen, 0,
-               sizeof(g_sb16) - datalen); // ない部分は0埋め
-      }
-    }
-#endif
+	 if((nSaveFlags & FLAG_OPL3) && load_opl3(sfh, tbl) != STATFLAG_SUCCESS) {
+		 return STATFLAG_FAILURE;
+	 }
+	#if defined(SUPPORT_SOUND_SB16)
+	 if(nSaveFlags & FLAG_SB16) {
+		 ret |= statflag_read(sfh, &datalen, sizeof(datalen));
+		 if(datalen > sizeof(g_sb16)) {
+			 return STATFLAG_FAILURE; // 旧バージョンで読めないようにしておく（コメントアウトすると読めるようになるが、ちゃんと考えて設計しないと危険）
+		 }
+		 ret |= statflag_read(sfh, &g_sb16, MIN(datalen, sizeof(g_sb16)));
+		 if(datalen > sizeof(g_sb16)) {
+			 sfh->pos += datalen - sizeof(g_sb16);
+		 } else {
+			 memset((UINT8*)(&g_sb16) + datalen, 0,
+				 sizeof(g_sb16) - datalen); // ない部分は0埋め
+		 }
+	 }
+	#endif
   } else {
     // old statsave
     nSaveFlags = GetSoundFlags(g_nSoundID);
@@ -1176,39 +1188,18 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl) {
     if (nSaveFlags & FLAG_AMD98) {
       ret |= amd98_sfload(sfh, tbl);
     }
-    if (nSaveFlags & FLAG_OPL3) {
-      for (i = 0; i < NELEMENTS(g_opl3); i++) {
-        ret |= opl3_sfload(&g_opl3[i], sfh, tbl);
-      }
-#ifdef USE_MAME
-      for (i = 0; i < NELEMENTS(g_mame_opl3); i++) {
-        void *buffer;
-        int bufsize = 0;
-        ret |= statflag_read(sfh, &bufsize, sizeof(SINT32));
-        if (bufsize != 0) {
-          buffer = malloc(bufsize);
-          ret |= statflag_read(sfh, buffer, bufsize);
-          if (g_mame_opl3[i]) {
-            if (!YMF262FlagLoad(g_mame_opl3[i], buffer, bufsize)) {
-              free(buffer);
-              ret = STATFLAG_FAILURE;
-              break;
-            }
-          }
-          free(buffer);
-        }
-      }
-#endif
-    }
-#if defined(SUPPORT_SOUND_SB16)
-    if (nSaveFlags & FLAG_SB16) {
-      ret |= statflag_read(sfh, &g_sb16, SIZEOF_SB16_OLD);
-      if (SIZEOF_SB16_OLD < sizeof(g_sb16)) {
-        memset((UINT8 *)(&g_sb16) + SIZEOF_SB16_OLD, 0,
-               sizeof(g_sb16) - SIZEOF_SB16_OLD); // ない部分は0埋め
-      }
-    }
-#endif
+	 if((nSaveFlags & FLAG_OPL3) && load_opl3(sfh, tbl) != STATFLAG_SUCCESS) {
+		 return STATFLAG_FAILURE;
+	 }
+	#if defined(SUPPORT_SOUND_SB16)
+	 if(nSaveFlags & FLAG_SB16) {
+		 ret |= statflag_read(sfh, &g_sb16, SIZEOF_SB16_OLD);
+		 if(SIZEOF_SB16_OLD < sizeof(g_sb16)) {
+			 memset((UINT8*)(&g_sb16) + SIZEOF_SB16_OLD, 0,
+				 sizeof(g_sb16) - SIZEOF_SB16_OLD); // ない部分は0埋め
+		 }
+	 }
+	#endif
   }
 
   // 復元。 これ移動すること！
@@ -1219,12 +1210,12 @@ static int flagload_fm(STFLAGH sfh, const SFENTRY *tbl) {
   if (nSaveFlags & FLAG_CS4231) {
     fmboard_extenable((REG8)(cs4231.extfunc & 1));
   }
-#if defined(SUPPORT_SOUND_SB16)
+	#if defined(SUPPORT_SOUND_SB16)
   if (nSaveFlags & FLAG_SB16) {
     g_sb16.dsp_info.dma.dmach = dmac.dmach + g_sb16.dmachnum; // DMAチャネル復元
     dmac_attach(DMADEV_CT1741, g_sb16.dmachnum);              // 再割り当て
   }
-#endif
+	#endif
   return (ret);
 }
 #endif
@@ -1659,16 +1650,6 @@ int statsave_save(const OEMCHAR *filename) {
       ret |= hostdrvNT_sfsave(&sffh->sfh, tbl);
       break;
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-    case STATFLAG_NPDISP:
-      ret |= npdisp_sfsave(&sffh->sfh, tbl);
-      break;
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-    case STATFLAG_GA1280A:
-      ret |= ga1280a_sfsave(&sffh->sfh, tbl);
-      break;
-#endif
 
     case STATFLAG_MEM:
       ret |= flagsave_mem(&sffh->sfh, tbl);
@@ -1759,17 +1740,6 @@ int statsave_check(const OEMCHAR *filename, OEMCHAR *buf, int size) {
         break;
 #endif
 
-#if defined(SUPPORT_WAB_NPDISP)
-      case STATFLAG_NPDISP:
-        ret |= flagcheck_veronly(&sffh->sfh, tbl);
-        break;
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-      case STATFLAG_GA1280A:
-        ret |= flagcheck_veronly(&sffh->sfh, tbl);
-        break;
-#endif
-
       case STATFLAG_FDD:
         ret |= flagcheck_fdd(&sffh->sfh, tbl);
         break;
@@ -1797,9 +1767,6 @@ int statsave_load(const OEMCHAR *filename) {
   const SFENTRY *tbl;
   const SFENTRY *tblterm;
   UINT i;
-#if defined(SUPPORT_FMGEN)
-  UINT8 usefmgen = 0;
-#endif
 
   sffh = filename ? statflag_open(filename, NULL, 0) : NULL;
   if (sffh == NULL) {
@@ -1923,16 +1890,6 @@ int statsave_load(const OEMCHAR *filename) {
         break;
 #endif
 
-#if defined(SUPPORT_WAB_NPDISP)
-      case STATFLAG_NPDISP:
-        ret |= npdisp_sfload(&sffh->sfh, tbl);
-        break;
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-      case STATFLAG_GA1280A:
-        ret |= ga1280a_sfload(&sffh->sfh, tbl);
-        break;
-#endif
       case STATFLAG_MEM:
         ret |= flagload_mem(&sffh->sfh, tbl);
         break;
@@ -2032,16 +1989,8 @@ int statsave_load(const OEMCHAR *filename) {
   pc98_cirrus_vga_bind();
   pc98_cirrus_vga_load();
 #endif
-#if defined(SUPPORT_WAB_GA1280A)
-  ga1280a_bind();
-#endif
 
   // OPNAボリューム再設定
-#if defined(SUPPORT_FMGEN)
-  for (i = 0; i < OPNA_MAX; i++) {
-    usefmgen |= g_opna[i].usefmgen;
-  }
-#endif
   if (g_nSoundID == SOUNDID_WAVESTAR) {
     opngen_setvol(np2cfg.vol_fm * boardws_getfmvolume() / 15 *
                   np2cfg.vol_master / 100);
@@ -2050,28 +1999,28 @@ int statsave_load(const OEMCHAR *filename) {
     rhythm_setvol(np2cfg.vol_rhythm * boardws_getfmvolume() / 15 *
                   np2cfg.vol_master / 100);
 #if defined(SUPPORT_FMGEN)
-    if (usefmgen) {
-      opna_fmgen_setallvolumeFM_linear(np2cfg.vol_fm * boardws_getfmvolume() /
-                                       15 * np2cfg.vol_master / 100);
-      opna_fmgen_setallvolumePSG_linear(np2cfg.vol_ssg * boardws_getfmvolume() /
-                                        15 * np2cfg.vol_master / 100);
-      opna_fmgen_setallvolumeRhythmTotal_linear(np2cfg.vol_rhythm *
-                                                boardws_getfmvolume() / 15 *
-                                                np2cfg.vol_master / 100);
-    }
+	 if(enable_fmgen) {
+		 opna_fmgen_setallvolumeFM_linear(np2cfg.vol_fm * boardws_getfmvolume() /
+			 15 * np2cfg.vol_master / 100);
+		 opna_fmgen_setallvolumePSG_linear(np2cfg.vol_ssg * boardws_getfmvolume() /
+			 15 * np2cfg.vol_master / 100);
+		 opna_fmgen_setallvolumeRhythmTotal_linear(np2cfg.vol_rhythm *
+			 boardws_getfmvolume() / 15 *
+			 np2cfg.vol_master / 100);
+	 }
 #endif
   } else {
     opngen_setvol(np2cfg.vol_fm * np2cfg.vol_master / 100);
     psggen_setvol(np2cfg.vol_ssg * np2cfg.vol_master / 100);
     rhythm_setvol(np2cfg.vol_rhythm * np2cfg.vol_master / 100);
 #if defined(SUPPORT_FMGEN)
-    if (usefmgen) {
-      opna_fmgen_setallvolumeFM_linear(np2cfg.vol_fm * np2cfg.vol_master / 100);
-      opna_fmgen_setallvolumePSG_linear(np2cfg.vol_ssg * np2cfg.vol_master /
-                                        100);
-      opna_fmgen_setallvolumeRhythmTotal_linear(np2cfg.vol_rhythm *
-                                                np2cfg.vol_master / 100);
-    }
+	 if(enable_fmgen) {
+		 opna_fmgen_setallvolumeFM_linear(np2cfg.vol_fm * np2cfg.vol_master / 100);
+		 opna_fmgen_setallvolumePSG_linear(np2cfg.vol_ssg * np2cfg.vol_master /
+			 100);
+		 opna_fmgen_setallvolumeRhythmTotal_linear(np2cfg.vol_rhythm *
+			 np2cfg.vol_master / 100);
+	 }
 #endif
     oplgen_setvol(np2cfg.vol_fm * np2cfg.vol_master / 100);
   }
@@ -2114,10 +2063,6 @@ int statsave_load(const OEMCHAR *filename) {
   rs232c_vfast_setrs232cspeed(rs232cfifo.vfast);
 #endif
 
-#if defined(NP2_WIN)
-  // カーソル表示状態復元
-  mousemng_updateautohidecursor();
-#endif
 
 #if defined(CPUCORE_IA32)
   tlb_flush_all(); // TLBクリア

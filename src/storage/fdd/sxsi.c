@@ -12,9 +12,6 @@
 #include	<devices/cbus/ideio.h>
 #endif
 #include <runtime/np2_tickcount.h>
-#if defined(SUPPORT_MULTITHREAD)
-#include	<np2mt.h>
-#endif
 
 #if defined(_MSC_VER)
 #define strcasecmp _stricmp
@@ -273,9 +270,6 @@ void cdchange_timeoutproc(NEVENTITEM item) {
 	sxsi_devopen(cdchange_drv, cdchange_fname);
 #if defined(SUPPORT_IDEIO)
 	ideio_mediachange(cdchange_drv);
-#endif
-#if defined(NP2_WIN)
-	sysmng_requestupdatecaption(SYS_UPDATECAPTION_FDD);
 #endif
 }
 static void cdchange_timeoutset(void) {

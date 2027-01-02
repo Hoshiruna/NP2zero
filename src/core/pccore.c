@@ -290,12 +290,6 @@ NP2CFG np2cfg = {
     CIRRUS_MELCOWAB_OFS_DEFAULT,
     0,
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-    0,
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-    0,
-#endif
 #if defined(SUPPORT_VGA_MODEX)
     0,
 #endif
@@ -565,36 +559,20 @@ static void sound_term(void) {
 int pccore_mem_malloc_virtualalloc = 0;
 void pccore_mem_malloc(void) {
   if (!mem) {
-#if defined(NP2_WIN)
-    mem = (UINT8 *)_aligned_malloc(0x200000, 4096);
-#else
     mem = (UINT8 *)aligned_alloc(4096, 0x200000);
-#endif
   }
   if (!vramex || vramex == vramex_base) {
-#if defined(NP2_WIN)
-    vramex = (UINT8 *)_aligned_malloc(0x80000, 4096);
-#else
     vramex = (UINT8 *)aligned_alloc(4096, 0x80000);
-#endif
     memset(vramex, 0, 0x80000);
   }
 }
 void pccore_mem_free(void) {
   if (mem) {
-#if defined(NP2_WIN)
-    _aligned_free(mem);
-#else
     free(mem);
-#endif
     mem = NULL;
   }
   if (vramex && vramex != vramex_base) {
-#if defined(NP2_WIN)
-    _aligned_free(vramex);
-#else
     free(vramex);
-#endif
     vramex = vramex_base;
   }
 }
@@ -755,12 +733,6 @@ void pccore_setdefault(void) {
       0x5B,
       0,
       CIRRUS_MELCOWAB_OFS_DEFAULT,
-      0,
-#endif
-#if defined(SUPPORT_WAB_NPDISP)
-      0,
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
       0,
 #endif
 #if defined(SUPPORT_VGA_MODEX)
@@ -1480,10 +1452,6 @@ void pccore_reset(void) {
     np2cfg.emuspeed = 1;
   timing_setspeed(np2cfg.emuspeed * 128 / 100);
 
-#if defined(NP2_WIN)
-  // マウスリセット
-  mousemng_reset();
-#endif
 
   // キーボードリセット
   keystat_initialize();
@@ -1947,10 +1915,6 @@ void pccore_exec(BOOL draw) {
 #if defined(SUPPORT_PCI)
       pcidev_basereset(); // XXX: Win9xの再起動で必要
 #endif
-#if defined(NP2_WIN)
-      // マウスリセット
-      mousemng_reset();
-#endif
 
 #if defined(SUPPORT_IA32_HAXM)
       if (!np2hax.emumode && np2hax.enable) {
@@ -1996,9 +1960,6 @@ void pccore_exec(BOOL draw) {
     upd4990_hrtimer_count();
 #endif
 #if defined(SUPPORT_IDEIO)
-#if defined(NP2_WIN)
-    atapi_dataread_asyncwait(INFINITE);
-#endif
 #endif
 #if defined(SUPPORT_NET)
     np2net_poll();

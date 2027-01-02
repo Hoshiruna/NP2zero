@@ -47,34 +47,16 @@ typedef struct {
 } NP2WAB;
 
 typedef struct {
-	int multiwindow; // 別窓モード
 	int ready; // 0以外なら描いても良いよ
-#if defined(NP2_WIN)
-	HWND hWndMain; // メインウィンドウのハンドル
-	HWND hWndWAB; // ウィンドウアクセラレータ別窓のハンドル
-	HDC hDCWAB; // ウィンドウアクセラレータ別窓のHDC
-	HBITMAP hBmpBuf; // バッファビットマップ（常に等倍）
-	HDC     hDCBuf; // バッファのHDC
-#else
 	/* Borrowed from the accelerator until the synchronous blit finishes. */
 	const UINT8 *pixels;
 	int pitch;
 	int bpp;
 	UINT32 palette[256];
-#endif
-	NP2WAB_DrawFrame drawframe; // 画面描画関数。hDCBufにアクセラレータ画面データを転送する。
-	int curWidth; // 実際に確保済み領域サイズ(幅)
-	int curHeight; // 実際に確保済み領域サイズ(高さ)
-#if defined(NP2_WIN)
-        HGDIOBJ hBmpOld;
-#endif
+	NP2WAB_DrawFrame drawframe;
 } NP2WABWND;
 
-#if defined(NP2_WIN)
-void np2wab_init(HINSTANCE hInstance, HWND g_hWndMain);
-#else
 void np2wab_init(void);
-#endif
 void np2wab_reset(const NP2CFG *pConfig);
 void np2wab_bind(void);
 void np2wab_drawframe(void);
@@ -82,21 +64,13 @@ void np2wab_shutdown(void);
 
 void np2wab_setRelayState(REG8 state);
 void np2wab_setScreenSize(int width, int height);
-void np2wab_setScreenSizeMT(int width, int height);
 
 void wabwin_readini(void);
 void wabwin_writeini(void);
 
-void np2wab_forceupdate(void);
-
-void np2wab_setDirtyRect(RECT r);
-
 extern NP2WAB		np2wab;
 extern NP2WABCFG	np2wabcfg;
 extern NP2WABWND	np2wabwnd;
-//
-//extern int		np2wab.relaystateint;
-//extern int		np2wab.relaystateext;
 
 #ifdef __cplusplus
 }

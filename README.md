@@ -9,55 +9,50 @@ NP2kai is a PC-9801 series emulator<br>
 
 ## Source layout
 
-The emulator lives in [src/](src/). Start with [pccore.c](src/core/pccore.c)
+The emulator core is written in C. Start with [pccore.c](src/core/pccore.c)
 for machine initialization or [src/cpu/](src/cpu/) for the CPU implementations.
 
 - [platform/avalonia/](platform/avalonia/) contains the desktop controls, windows and C# bindings.
 - [platform/sdl/](platform/sdl/) contains the SDL3 host, video renderer and input handlers.
   The standalone SDL frontend uses [menu/](platform/sdl/menu/) for its on-screen menus.
   [windows/](platform/sdl/windows/) and [unix/](platform/sdl/unix/) hold the platform entry points.
-- [platform/shared/](platform/shared/) contains audio playback, timers, threading and wait queues
-  used by both native frontends, plus the application icon shared by Avalonia and Win32.
-- [platform/win32/](platform/win32/) contains the legacy Win32 frontend and its Visual Studio projects.
+- [platform/shared/](platform/shared/) contains audio playback, timers, threading,
+  wait queues and the [Avalonia application icon](platform/shared/resources/np2.ico).
+- [third_party/](third_party/) contains Berkeley SoftFloat 3e (C) and the two
+  C++ sound libraries, FMGEN and YMFM. Keep C++ code and its C interfaces in
+  those library directories. The core handles timing, mixing and save formats.
 
-For Windows with Avalonia, start with the [Visual Studio solution](#avalonia-desktop). See [third_party/](third_party/) for optional dependencies.
+For the Windows desktop, open [NP2zero.slnx](NP2zero.slnx) and follow the
+[Avalonia instructions](#avalonia-desktop).
 
 ## Build and install
 
-The CMake targets require a C and C++ toolchain, CMake 3.15 or newer, Git,
-pkg-config, libpng and SDL3 3.2 or newer. Install the development packages and
-make their CMake configuration files available to the toolchain. SDL3 uses
-the zlib license. Include the relevant notices when distributing dependencies.
-
-### Win32
-
-With MSVC, CMake selects the native Win32 frontend. Install the Windows SDK,
-ATL and vcpkg. CMake uses an explicit toolchain first, then checks
-`VCPKG_ROOT`, then looks for vcpkg in the Visual Studio developer environment.
-On first configure, vcpkg installs SDL3 and libpng from `vcpkg.json`.
-If you previously configured in classic mode, use **Delete Cache and Reconfigure**
-in Visual Studio to switch to manifest mode.
-The default IA-32 target is `NP21kai_windows`. Set `BUILD_I286=ON` for
-`NP2kai_windows` and `BUILD_DLL=OFF` to skip the DLL targets.
-
-For the Visual Studio projects, use a modern MSVC toolset. Add the directory
-containing `SDL3/SDL.h` to the include path and the directory containing
-`SDL3.lib` to the library path. For a shared build, put the matching `SDL3.dll`
-beside the executable or on the DLL search path.
-
 ### SDL3 desktop
 
-Install SDL3_ttf in addition to the common dependencies. From the repository
-root, use a non-MSVC toolchain on Linux, macOS or Windows with MinGW.
+CMake builds the standalone SDL3 frontend on Windows, Linux and macOS.
+Install a C11 compiler, CMake 3.15 or newer, Git, libpng, SDL3 3.2 or newer
+and SDL3_ttf. The bundled sound libraries require a C++ compiler. MSVC
+builds use C++17. Other builds require C++14 or newer and pkg-config.
+
+On Windows with MSVC, install the Windows SDK and vcpkg. CMake honors an
+explicit toolchain first, then checks `VCPKG_ROOT` and the Visual Studio
+developer environment. The vcpkg manifest's `desktop` feature includes
+SDL3_ttf. Use a fresh build directory when switching toolchains or migrating
+from the old Windows targets.
+
+Run these commands from the repository root.
 
 ```sh
-cmake -S . -B build -DBUILD_SDL=ON
-cmake --build build
-cmake --install build
+cmake -S . -B build -DBUILD_SDL=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+cmake --install build --config Release
 ```
 
 The default executable is `sdlnp21kai`. Set `BUILD_I286=ON` for `sdlnp2kai`.
 Press F11 or the middle mouse button to open the emulator menu.
+CMake installs [LICENSE](LICENSE) and [LICENSES/](LICENSES/) alongside the
+SDL executable. Include the notices for any dependencies you ship separately,
+including the SDL3 zlib license. See the [bundled library notes](third_party/README.md).
 
 ### Avalonia desktop
 
@@ -80,6 +75,11 @@ and publish directories. Dependency notices go under `LICENSES/vcpkg`.
 When adding shared sources or changing feature flags, update the native project,
 [NP2.Core.props](platform/sdl/windows/NP2.Core.props) and the corresponding
 `np2_host` source lists and definitions in [CMakeLists.txt](CMakeLists.txt).
+
+Both Windows host projects enable networking and asynchronous CPU execution.
+MSBuild enables the [DOSBox FPU backends](LICENSES/dosbox-fpu/) by default.
+Set `NP2EnableDosBoxFpu=false` to omit them, or pass `-DUSE_DOSBOX_FPU=ON`
+to enable them in CMake. These backends have separate GPL terms.
 
 The Windows application starts the machine in the main window. F11 opens
 the menu and Alt+Enter toggles fullscreen. Middle-click the display to
@@ -164,7 +164,7 @@ in the configuration folder. Saving a copy in another folder preserves
 the original file locations.
 
 Under **Configure... > Keyboard**, F12 defaults to **Mouse capture**
-(`F12_COPY=0`, as in Win32). Select **None** to leave F12 unassigned.
+(`F12_COPY=0`). Select **None** to leave F12 unassigned.
 **No wait (hold)** runs at full speed until you release F12. **No wait
 (toggle)** switches the Screen menu setting. **WAB relay switch** switches
 between PC-98 and accelerator video when a Cirrus board is active.
@@ -326,7 +326,7 @@ Include the notices for any additional runtime libraries you distribute.
 The Visual Studio solution builds `np2_host.dll` as part of **NP2.Core**.
 For SDL3 CMake builds, use `cmake --build build --target np2_host`.
 That target follows `BUILD_I286`. Both expose the same host API without an
-application entry point. The legacy Win32 projects remain separate.
+application entry point.
 
 [platform/sdl/host/np2_host.h](platform/sdl/host/np2_host.h) exposes a C API with
 32-bit status codes. Call it serially on the main thread for one machine.
@@ -386,7 +386,7 @@ The SDL desktop owns the window and passes it to the native C renderer in
 [platform/sdl/video/np2_video.h](platform/sdl/video/np2_video.h). The renderer accepts
 RGB565 and XRGB8888 frames. The screen menu can switch between windowed and
 fullscreen display or rotate the image left or right. These changes reuse
-the window and renderer. The Win32 frontend keeps Direct3D and DirectDraw.
+the window and renderer.
 
 | SDL configuration key | Meaning |
 | --- | --- |
@@ -404,8 +404,7 @@ the window and renderer. The Win32 frontend keeps Direct3D and DirectDraw.
 ## Native timing and threads
 
 The SDL desktop uses a monotonic millisecond clock for waits. The core uses
-the performance counter and its frequency for high-resolution timing. The
-Windows frontend keeps its existing timer selection.
+the performance counter and its frequency for high-resolution timing.
 
 Under **Configure... > System**, **Dynamic CPU clock adjustment** lowers
 the multiplier when frames run late and raises it up to the selected CPU
@@ -458,8 +457,8 @@ number changed, update the INI file and restart.
 ## Audio output
 
 Both frontends mix game audio, floppy seeks and the board relay into one
-stereo playback device. The Win32 configuration dialog lists the available
-devices. Choose `Default` to follow the system or select a device and reset.
+stereo playback device. In Avalonia, open **Configure... > Audio > General**
+to choose an output device. Reset the emulator to apply the change.
 On the SDL desktop, run `sdlnp21kai --list-audio-devices` and copy the full
 name into `snddev_n` in the INI file before starting the emulator.
 
@@ -1180,12 +1179,6 @@ Smoothing weights: 0 = uniform, 1 = linear, 2 = cosine.
 
 ### SDL3
   - lvgl ?
-
-### Windows
-  - local UTF-8 to Wide conversion
-  - build for Win9x
-  - VST SDK 3
-  - BMS dialog
 
 ## Reference
 

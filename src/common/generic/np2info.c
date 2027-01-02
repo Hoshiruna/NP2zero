@@ -62,27 +62,6 @@ static void info_ver(OEMCHAR *str, int maxlen, const NP2INFOEX *ex) {
 
 static void info_cpu(OEMCHAR *str, int maxlen, const NP2INFOEX *ex) {
 
-#if defined(NP2_WIN)
-#if defined(CPUCORE_IA32)
-#ifdef UNICODE
-	MultiByteToWideChar(CP_ACP, 0, i386cpuid.cpu_brandstring, -1, str, maxlen);
-#else
-	milstr_ncpy(str, i386cpuid.cpu_brandstring, maxlen);
-#endif
-	if(i386cpuid.allow_movCS){
-		milstr_ncat(str, OEMTEXT(" (+MOV CS,xx)"), maxlen - OEMSTRLEN(str));
-	}
-#else
-	UINT	family;
-#if defined(CPU_FAMILY)
-	family = MIN(CPU_FAMILY, 6);
-#else
-	family = (CPU_TYPE & CPUTYPE_V30)?1:2;
-#endif
-	milstr_ncpy(str, milstr_list(str_cpu, family), maxlen);
-	
-#endif
-#endif
 	
 	(void)ex;
 }

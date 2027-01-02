@@ -44,9 +44,6 @@
 #if defined(SUPPORT_CL_GD5430)
 #include	<video/wab/cirrus_vga_extern.h>
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-#include	"video/wab/npdisp.h"
-#endif
 #endif
 
 #if defined(SUPPORT_IA32_HAXM)
@@ -1028,9 +1025,6 @@ UINT MEMCALL biosfunc(UINT32 adrs) {
 // np21w ver0.86 rev70 VGA BIOS for MODE X
 #if defined(SUPPORT_VGA_MODEX)
 		case BIOS_BASE + BIOSOFST_10:
-#if defined(SUPPORT_WAB_NPDISP)
-			if (!npdisp.active)
-#endif
 			{
 				CPU_REMCLOCK -= 500;
 				TRACEOUT(("VGA INT: AH=%02x, AL=%02x", CPU_AH, CPU_AL));

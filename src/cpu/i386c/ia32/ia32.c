@@ -117,11 +117,7 @@ ia32_setextsize(UINT32 size)
 //#endif
 			{
 #if defined(SUPPORT_IA32_HAXM)
-#if defined(NP2_WIN)
-				_aligned_free(extmem);
-#else
 				free(extmem);
-#endif
 #else
 				_MFREE(extmem);
 #endif
@@ -146,11 +142,7 @@ ia32_setextsize(UINT32 size)
 //#endif
 			{
 #if defined(SUPPORT_IA32_HAXM)
-#if defined(NP2_WIN)
-				extmem = (UINT8*)_aligned_malloc(size + 4096, 4096);
-#else
 				posix_memalign(&extmem, 4096, size + 4096);
-#endif
 #else
 				extmem = (UINT8 *)_MALLOC(size + 16, "EXTMEM");
 #endif

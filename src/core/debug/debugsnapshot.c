@@ -216,21 +216,15 @@ int debugsnapshot_save(const UINT uNo) {
 
   memset(&tDebugSnapshot, 0, sizeof(NP2_DebugSnapshot_t));
 
-#if defined(NP2_WIN)
-#if defined(SUPPORT_PC9821)
-  milstr_ncpy(tDebugSnapshot.strProgramType, "Windows IA-32", sizeof(tDebugSnapshot.strProgramType));
-#else
-  milstr_ncpy(tDebugSnapshot.strProgramType, "Windows", sizeof(tDebugSnapshot.strProgramType));
-#endif
-#elif defined(NP2_SDL)
-#if defined(SUPPORT_PC9821)
+	#if defined(NP2_SDL)
+		#if defined(SUPPORT_PC9821)
   milstr_ncpy(tDebugSnapshot.strProgramType, "SDL IA-32", sizeof(tDebugSnapshot.strProgramType));
-#else
+		#else
   milstr_ncpy(tDebugSnapshot.strProgramType, "SDL", sizeof(tDebugSnapshot.strProgramType));
-#endif
-#else
+		#endif
+	#else
   milstr_ncpy(tDebugSnapshot.strProgramType, "(unknown)", sizeof(tDebugSnapshot.strProgramType));
-#endif
+	#endif
 
   pstrBaseDir = file_getcd(OEMTEXT(DEBUGSS_DIRNAME));
   attr = file_attr(pstrBaseDir);
@@ -400,34 +394,24 @@ int debugsnapshot_load(const UINT uNo) {
   }
 
   if(!uRes) {
-#if defined(NP2_WIN)
-#if defined(SUPPORT_PC9821)
-    if(milstr_cmp(tDebugSnapshot.strProgramType, "Windwos IA-32") != 0) {
-#else
-    if(milstr_cmp(tDebugSnapshot.strProgramType, "Windwos") != 0) {
-#endif
-#elif defined(NP2_SDL)
-#if defined(SUPPORT_PC9821)
-    if(milstr_cmp(tDebugSnapshot.strProgramType, "SDL IA-32") != 0) {
-#else
-    if(milstr_cmp(tDebugSnapshot.strProgramType, "SDL") != 0) {
-#endif
-#else
-    if(milstr_cmp(tDebugSnapshot.strProgramType, "(unknown)") == 0) {
-#endif
-      OEMSNPRINTF(
-        strString, MAX_PATH, OEMTEXT("[debugss] not match program type. : %s"),
-        tDebugSnapshot.strProgramType
-      );
-      DBSS_MSG(strString);
-      uRes = 3;
-    } else {
-      OEMSNPRINTF(
-        strString, MAX_PATH, OEMTEXT("[debugss] program type: %s"),
-        tDebugSnapshot.strProgramType
-      );
-      DBSS_MSG(strString);
-    }
+	#if defined(NP2_SDL)
+		#if defined(SUPPORT_PC9821)
+	  if(milstr_cmp(tDebugSnapshot.strProgramType, "SDL IA-32") != 0) {
+		#else
+	  if(milstr_cmp(tDebugSnapshot.strProgramType, "SDL") != 0) {
+		#endif
+	#else
+	  if(milstr_cmp(tDebugSnapshot.strProgramType, "(unknown)") == 0) {
+	#endif
+		  OEMSNPRINTF(
+			  strString, MAX_PATH, OEMTEXT("[debugss] not match program type. : %s"), tDebugSnapshot.strProgramType);
+		  DBSS_MSG(strString);
+		  uRes = 3;
+	  } else {
+		  OEMSNPRINTF(
+			  strString, MAX_PATH, OEMTEXT("[debugss] program type: %s"), tDebugSnapshot.strProgramType);
+		  DBSS_MSG(strString);
+	  }
   }
 
   if(!uRes) {

@@ -27,15 +27,8 @@
 #if defined(SUPPORT_WAB)
 #if defined(SUPPORT_CL_GD5430)
 #include <video/wab/cirrus_vga_extern.h>
-#include <video/wab/wab.h>
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-#include	<video/wab/npdisp.h>
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-#include	<video/wab/ga1280a.h>
-#endif
-#include	<video/wab/wab.h>
+	#include <video/wab/wab.h>
 #endif
 #include "np2.h"
 #if defined(SUPPORT_HRTIMER)
@@ -135,8 +128,6 @@ static const OEMCHAR str_mhz[] = OEMTEXT("%uMHz");
 #define NP21W_SWITCH_SETIDEWAIT_W 8
 #define NP21W_SWITCH_AUTOHIDECURSOR 9
 #define NP21W_SWITCH_SETDEVICEIRQ 10
-#define NP21W_SWITCH_NPDISPENABLE		11
-#define NP21W_SWITCH_GA1280AENABLE		12
 
 #define NP21W_SWITCH_SETDEVICEIRQ_SUPPORTED 0
 #define NP21W_SWITCH_SETDEVICEIRQ_SND_26 1
@@ -290,9 +281,6 @@ static void np2sysp_getconfig(const void *arg1, long arg2) {
     break;
 #endif
   case NP21W_SWITCH_AUTOHIDECURSOR:
-#if defined(NP2_WIN)
-    configvalue = mousemng_getautohidecursor();
-#endif
     break;
   case NP21W_SWITCH_SETDEVICEIRQ: {
     UINT8 targetvalue = (np2sysp.outval >> 16) & 0xff;
@@ -397,16 +385,6 @@ static void np2sysp_getconfig(const void *arg1, long arg2) {
     }
     break;
   }
-	case NP21W_SWITCH_NPDISPENABLE:
-#if defined(SUPPORT_WAB) && defined(SUPPORT_WAB_NPDISP)
-		configvalue = npdisp.ioenabled ? 1 : 0;
-#endif
-		return;
-	case NP21W_SWITCH_GA1280AENABLE:
-#if defined(SUPPORT_WAB) && defined(SUPPORT_WAB_GA1280A)
-		configvalue = ga1280a.enabled ? 1 : 0;
-#endif
-		return;
   case NP21W_SWITCH_DUMMY:
   default:
     break;
@@ -574,9 +552,6 @@ static void np2sysp_cngconfig(const void *arg1, long arg2) {
     break;
 #endif
   case NP21W_SWITCH_AUTOHIDECURSOR:
-#if defined(NP2_WIN)
-    mousemng_setautohidecursor(configvalue);
-#endif
     break;
   case NP21W_SWITCH_SETDEVICEIRQ: {
     // デバイスのIRQLを設定　デバイスで有効なIRQのみ設定可能　ただし事実上の無効化のためにIRQ14には設定できるようにする
@@ -696,32 +671,6 @@ static void np2sysp_cngconfig(const void *arg1, long arg2) {
     configvalue = retvalue;
     break;
   }
-	case NP21W_SWITCH_NPDISPENABLE:
-#if defined(SUPPORT_WAB) && defined(SUPPORT_WAB_NPDISP)
-		if (configvalue) {
-			npdisp.ioenabled = 1;
-			npdisp_bind();
-		}
-		else {
-			npdisp.ioenabled = 0;
-			npdisp_unbind();
-		}
-		configvalue = npdisp.ioenabled ? 1 : 0;
-#endif
-		break;
-	case NP21W_SWITCH_GA1280AENABLE:
-#if defined(SUPPORT_WAB) && defined(SUPPORT_WAB_GA1280A)
-		if (configvalue) {
-			ga1280a.enabled = 1;
-			ga1280a_bind();
-		}
-		else {
-			ga1280a.enabled = 0;
-			ga1280a_unbind();
-		}
-		configvalue = ga1280a.enabled ? 1 : 0;
-#endif
-		break;
   case NP21W_SWITCH_DUMMY:
   default:
     break;
@@ -732,109 +681,30 @@ static void np2sysp_cngconfig(const void *arg1, long arg2) {
   (void)arg1;
   (void)arg2;
 }
-static void np2sysp_getmpos(const void *arg1, long arg2) {
-  OEMCHAR str[16] = {0};
-  int mouseX, mouseY;
-  UINT8 mode = (np2sysp.outval >> 24) & 0xff;
 
-  if (mode == 0 || mode == 1 || mode == 2 || mode == 3) {
-#if defined(NP2_WIN)
-    if (mousemng_getabspos(&mouseX, &mouseY))
-#else
-    if (0)
-#endif
-    {
-      if (mouseX < 0)
-        mouseX = 0;
-      if (mouseX > 65535)
-        mouseX = 65535;
-      if (mouseY < 0)
-        mouseY = 0;
-      if (mouseY > 65535)
-        mouseY = 65535;
-
-      if (mode == 1) {
-        // Win3.1向け 強制レジスタ書き換えモード
-        CPU_DI |=
-            0x8000; // 絶対座標モード　本当はAXレジスタだが触れないのでDIで
-        CPU_BX = mouseX; // X座標
-        CPU_CX = mouseY; // Y座標
-        OEMSPRINTF(str, OEMTEXT("OK"));
-      } else if (mode == 2) {
-        // 一般向け 強制レジスタ書き換えモード
-        CPU_BX = mouseX;    // X座標
-        CPU_CX = mouseY;    // Y座標
-        CPU_FLAG |= C_FLAG; // 成功ならC_FLAGを立てる
-        OEMSPRINTF(str, OEMTEXT("OK"));
-        mouseif_absflag = 5; // 5回取得分はマウス移動量を微小化
-      } else if (mode == 3) {
-        // 一般向け 強制レジスタ書き換えモード ボタンも取得
-        SINT16 x, y;
-        UINT8 btn = mousemng_getstat(&x, &y, 0);
-        CPU_BX = mouseX;    // X座標
-        CPU_CX = mouseY;    // Y座標
-        CPU_DI = btn;       // ボタンの状態
-        CPU_FLAG |= C_FLAG; // 成功ならC_FLAGを立てる
-        OEMSPRINTF(str, OEMTEXT("OK"));
-        mouseif_absflag = 0; // 相対座標取得なのでabsflag即解除
-      } else {
-        OEMSPRINTF(str, OEMTEXT("%d,%d"), mouseX, mouseY);
-      }
-      setoutstr(str);
-    } else {
-      if (mode == 2 || mode == 3) {
-        // 一般向け 強制レジスタ書き換えモード
-        CPU_FLAG &= ~C_FLAG; // 失敗ならC_FLAGを消す
-      }
-			mouseif_absflag = 0; // 失敗なのでabsflag即解除
-			setoutstr(str); // 空文字列（エラー）
+static void np2sysp_getmpos(const void* arg1, long arg2)
+{
+	(void)arg1;
+	(void)arg2;
+	const UINT8 mode = (np2sysp.outval >> 24) & 0xff;
+	if(mode <= 3) {
+		// SDL only exposes relative mouse motion to this command.
+		if(mode == 2 || mode == 3) {
+			CPU_FLAG &= ~C_FLAG;
 		}
+		mouseif_absflag = 0;
+		setoutstr(OEMTEXT(""));
+	} else if(mode == 4 || mode == 5) {
+		SINT16 x, y;
+		const UINT8 buttons = mousemng_getstat(&x, &y, mode == 5);
+		CPU_BX = x;
+		CPU_CX = y;
+		CPU_DI = buttons;
+		CPU_FLAG |= C_FLAG;
+		mouseif_absflag = 0;
+	} else if(mode != 6) {
+		setoutstr(OEMTEXT(""));
 	}
-	else if (mode == 6)
-	{
-#if defined(NP2_WIN)
-		if (mousemng_getabspospixel(&mouseX, &mouseY))
-		{
-			if (mouseX < 0) mouseX = 0;
-			if (mouseX > 65535) mouseX = 65535;
-			if (mouseY < 0) mouseY = 0;
-			if (mouseY > 65535) mouseY = 65535;
-
-			// 一般向け 強制レジスタ書き換えモード ピクセル座標モード
-			CPU_BX = mouseX; // X座標
-			CPU_CX = mouseY; // Y座標
-			CPU_FLAG |= C_FLAG; // 成功ならC_FLAGを立てる
-			OEMSPRINTF(str, OEMTEXT("OK"));
-			mouseif_absflag = 5; // 5回取得分はマウス移動量を微小化
-			setoutstr(str);
-		}
-		else
-		{
-			// 一般向け 強制レジスタ書き換えモード ピクセル座標モード
-			CPU_FLAG &= ~C_FLAG; // 失敗ならC_FLAGを消す
-			mouseif_absflag = 0; // 失敗なのでabsflag即解除
-			OEMSPRINTF(str, OEMTEXT("OFF"));
-			setoutstr(str); // 範囲外
-		}
-#endif
-	}
-        else if (mode == 4 || mode == 5)
-        {
-    // 一般向け 強制レジスタ書き換えモード 相対座標とボタンの取得
-    SINT16 x, y;
-    UINT8 btn = mousemng_getstat(
-        &x, &y, mode == 5 ? 1 : 0); // モード5は取得した座標をクリアする
-    CPU_BX = x;                     // X座標
-    CPU_CX = y;                     // Y座標
-    CPU_DI = btn;                   // ボタンの状態
-    CPU_FLAG |= C_FLAG;             // 成功ならC_FLAGを立てる
-    mouseif_absflag = 0; // 相対座標取得なのでabsflag即解除
-    OEMSPRINTF(str, OEMTEXT("OK"));
-  } else {
-    setoutstr(str); // 空文字列（エラー）
-  }
-  (void)arg1;
-  (void)arg2;
 }
 
 // ----
@@ -1021,7 +891,6 @@ void np2sysp_bind(void) {
 	// hostdrv for 9x (src/common/generic/hostdrv9x.c) が0x07e4, 0x07e6（デバッグの場合0x07e0-0x07e2）
 	// hostdrv for NT（src/common/generic/hostdrvnt.c）が0x07ec, 0x07ee
 	// Neko Project II Fast SCSI（src/devices/cbus/scsiio.c）が0x07ea, 0x07eb
-	// Neko Project II Display Adapter（src/video/wab/npdisp.cpp）が0x07e8, 0x07e9
 	// を使う
 
 #if defined(NP2APPDEV)

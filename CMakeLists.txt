@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.15)
 
-# CMake loads the toolchain during project().
+option(BUILD_SDL "Build the SDL desktop and native host" ON)
+
+# vcpkg resolves manifest features when project() loads the toolchain.
+if(CMAKE_HOST_WIN32 AND BUILD_SDL)
+	list(APPEND VCPKG_MANIFEST_FEATURES desktop)
+	list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
+endif()
+
 if(CMAKE_HOST_WIN32 AND NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
 	if(DEFINED ENV{VCPKG_ROOT})
 		set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "vcpkg toolchain")
@@ -20,8 +27,12 @@ project(
 cmake_policy(SET CMP0076 NEW)
 list(APPEND CMAKE_MODULE_PATH "${NP2kai_SOURCE_DIR}/cmake")
 
-# PkgConfig
-find_package(PkgConfig REQUIRED)
+# The MSVC desktop dependencies are available as CMake packages.
+if(MSVC)
+	find_package(PkgConfig QUIET)
+else()
+	find_package(PkgConfig REQUIRED)
+endif()
 
 # Windows
 if(WIN32 OR WIN64 OR MSVC_VERSION OR MINGW OR MSYS OR CYGWIN)
@@ -76,6 +87,7 @@ list(APPEND NP2kai_common_include_dirs
 	"${NP2kai_SOURCE_DIR}/src"
 	"${NP2kai_SOURCE_DIR}/src/core"
 	"${NP2kai_SOURCE_DIR}/platform/shared"
+	"${NP2kai_SOURCE_DIR}/third_party"
 )
 
 list(APPEND NP2kai_normal_include_dirs "${NP2kai_SOURCE_DIR}/src/cpu/i286c")
@@ -85,18 +97,6 @@ list(APPEND NP2kai_ia32_include_dirs "${NP2kai_SOURCE_DIR}/src/cpu/i386c" "${NP2
 list(APPEND NP2kai_SDL_include_dirs "${NP2kai_SOURCE_DIR}/platform/sdl/host" "${NP2kai_SOURCE_DIR}/platform/sdl")
 list(APPEND NP2kai_SDL_Windows_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/windows")
 list(APPEND NP2kai_SDL_UNIX_include_dirs ${NP2kai_SDL_include_dirs} "${NP2kai_SOURCE_DIR}/platform/sdl/unix")
-
-list(APPEND NP2kai_Windows_include_dirs
-	"${NP2kai_SOURCE_DIR}/platform/win32"
-	"${NP2kai_SOURCE_DIR}/platform/win32/misc"
-	"${NP2kai_SOURCE_DIR}/src/common"
-	"${NP2kai_SOURCE_DIR}/src/common/generic"
-	"${NP2kai_SOURCE_DIR}/src/memory"
-	"${NP2kai_SOURCE_DIR}/src/devices/io"
-	"${NP2kai_SOURCE_DIR}/src/devices/cbus"
-	"${NP2kai_SOURCE_DIR}/src/video/vram"
-	"${NP2kai_SOURCE_DIR}/src/audio"
-)
 
 # NP2kai sources
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/shared/audio/playback.c")
@@ -190,14 +190,16 @@ list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/ymzadpc
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/ymzadpcmg.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/tms3631c.c")
 list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/tms3631g.c")
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/fmgen/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/fmgen/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fmgen/*.cpp")
 list(APPEND NP2kai_common_sources ${NP2kai_temp})
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/getsnd/*.c")
 list(APPEND NP2kai_common_sources ${NP2kai_temp})
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/mame/*.c")
 list(APPEND NP2kai_common_sources ${NP2kai_temp})
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/mamebsd/*.cpp")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm/*.cpp")
 list(APPEND NP2kai_common_sources ${NP2kai_temp})
+list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/mamebsd/np2interop.c")
+list(APPEND NP2kai_common_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/mamebsd/np2compatible.c")
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/vermouth/*.c")
 list(APPEND NP2kai_common_sources ${NP2kai_temp})
 file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/core/trap/*.c")
@@ -222,10 +224,10 @@ list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/
 list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/fpemul_dosbox.c")
 list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/fpemul_dosbox2.c")
 list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/fpemul_softfloat.c")
-list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/fpemul_softfloat3.cpp")
+list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/fpemul_softfloat3.c")
 file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/softfloat/*.c")
 list(APPEND NP2kai_ia32_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/fpu/softfloat3/*.c")
+file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/third_party/softfloat3/*.c")
 list(APPEND NP2kai_ia32_sources ${NP2kai_temp})
 list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/mmx/3dnow.c")
 list(APPEND NP2kai_ia32_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/cpu/i386c/ia32/instructions/mmx/mmx.c")
@@ -249,34 +251,12 @@ list(APPEND NP2kai_SDL_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/opna.c")
 list(APPEND NP2kai_SDL_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/windows/main.c")
 list(APPEND NP2kai_SDL_UNIX_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl/unix/main.c")
 
-list(APPEND NP2kai_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/storage/diskimage/cd/cdd_real.c")
-#file(GLOB_RECURSE NP2kai_temp "platform/win32/*.c" "platform/win32/*.cpp")
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/commng/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/commng/wintab/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/debuguty/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/dialog/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/dialog/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB_RECURSE NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/ext/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/misc/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/resources/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-file(GLOB NP2kai_temp "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/subwnd/*.cpp")
-list(APPEND NP2kai_Windows_sources ${NP2kai_temp})
-list(APPEND NP2kai_Windows_sources "${CMAKE_CURRENT_SOURCE_DIR}/platform/win32/resources/1252/np2.rc")
-
 # NP2kai definitions
 list(APPEND NP2kai_common_definitions "BIOS_IO_EMULATION" "OSLANG_UTF8" "SUPPORT_8BPP" "SUPPORT_16BPP" "SUPPORT_24BPP" "SUPPORT_32BPP" "SUPPORT_CL_GD5430" "SUPPORT_CRT15KHZ" "SUPPORT_FAST_MEMORYCHECK" "SUPPORT_FMGEN" "SUPPORT_GPIB" "SUPPORT_HRTIMER" "SUPPORT_KAI_IMAGES" "SUPPORT_LARGE_HDD" "SUPPORT_NORMALDISP" "SUPPORT_PC9861K" "SUPPORT_PX" "SUPPORT_RESUME" "SUPPORT_RS232C_FIFO" "SUPPORT_S98" "SUPPORT_EMU_SOUNDBIOS" "SUPPORT_SCSI" "SUPPORT_HOSTDRV" "SUPPORT_SMPU98" "SUPPORT_SOFTKBD=0" "SUPPORT_SOUND_SB16" "SUPPORT_STATSAVE=10" "SUPPORT_UTF8" "SUPPORT_V30EXT" "SUPPORT_V30ORIGINAL" "SUPPORT_VIDEOFILTER" "SUPPORT_VPCVHD" "SUPPORT_WAB" "USE_MAME" "USE_MAME_BSD" "VAEG_FIX" "VERMOUTH_LIB" "SUPPORT_PNG")
 
 set(NP2kai_normal_definitions "")
 
-list(APPEND NP2kai_extra_definitions "SUPPORT_SMPU98" "SUPPORT_NVL_IMAGES")
+list(APPEND NP2kai_extra_definitions "SUPPORT_NVL_IMAGES")
 
 list(APPEND NP2kai_ia32_definitions "CPUCORE_IA32" "IA32_PAGING_EACHSIZE" "IA32_REBOOT_ON_PANIC" "SUPPORT_CRT31KHZ" "SUPPORT_PC9801_119" "SUPPORT_PC9821" "SUPPORT_IDEIO" "SUPPORT_LARGE_MEMORY" "SUPPORT_FPU_DOSBOX2_COMPATIBLE" "SUPPORT_PEGC" "SUPPORT_VGA_MODEX" "SUPPORT_GAMEPORT" "SUPPORT_IDEIO_48BIT" "SUPPORT_FPU_SOFTFLOAT3" "SUPPORT_PCI" "USE_FPU" "USE_MMX" "USE_3DNOW" "USE_SSE" "USE_SSE2" "USE_SSE3" "USE_SSSE3" "USE_SSE4_1" "USE_SSE4_2" "USE_SSE4A" "USE_TSC" "USE_FASTPAGING" "USE_VME" "SUPPORT_MEMDBG32")
 if(WIN32)
@@ -290,28 +270,15 @@ else()
 	list(APPEND NP2kai_LinkBreak_definitions "OSLINEBREAK_LF")
 endif()
 
-list(APPEND NP2kai_Windows_definitions "NP2_WIN" "USE_RESOURCE_BMP" "SUPPORT_MULTITHREAD")
-
 # build option
 option(BUILD_I286 "Build normal(i286 older) NP2" OFF)
 option(USE_HAXM "Use HAXM" OFF)
 option(USE_NETWORK "Use Network" ON)
 option(USE_ASYNCCPU "Use AsyncCPU" OFF)
-option(USE_VST3SDK "Use VST3SDK" OFF)
 
 option(USE_DOSBOX_FPU "Enable the two DOSBox FPU backends for IA-32 (GPL-2.0-or-later)" OFF)
 if(USE_DOSBOX_FPU)
 	list(APPEND NP2kai_ia32_definitions SUPPORT_FPU_DOSBOX SUPPORT_FPU_DOSBOX2)
-endif()
-
-# Platform-specific port selection
-if(MSVC)
-	set(BUILD_WINDOWS ON)
-	set(BUILD_SDL OFF)
-	option(BUILD_DLL "Build as DLL" ON)
-else()
-	option(BUILD_SDL "Build SDL port" ON)
-	set(BUILD_WINDOWS OFF)
 endif()
 
 # HAXM detection
@@ -333,13 +300,6 @@ if(NOT CMAKE_CROSSCOMPILING)
 		message("-- HAXM found or requested")
 	else()
 		set(BUILD_HAXM OFF)
-	endif()
-endif()
-
-# VST3 SDK auto-detection if not specified
-if(NOT DEFINED USE_VST3SDK)
-	if(EXISTS "${NP2kai_SOURCE_DIR}/third_party/vst3sdk/CMakeLists.txt")
-		set(USE_VST3SDK ON)
 	endif()
 endif()
 
@@ -390,7 +350,9 @@ endif()
 find_package(PNG REQUIRED)
 
 # libcdio
-pkg_check_modules(LIBCDIO libcdio)
+if(PKG_CONFIG_FOUND)
+	pkg_check_modules(LIBCDIO libcdio)
+endif()
 if(LIBCDIO_FOUND)
 	list(APPEND libcdio_definitions "SUPPORT_LIBCDIO")
 else()
@@ -438,31 +400,29 @@ if(NOT CMAKE_CROSSCOMPILING)
 	endif()
 endif()
 
-# VST3 SDK
-if(USE_VST3SDK)
-	find_path(VST3SDK_CMAKE "README.md" "cmake/vst3_cmake")
-	if(NOT VST3SDK)
-		execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/cmake/vst3_cmake)
-	endif()
-	set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${NP2kai_SOURCE_DIR}/cmake/vst3_cmake/modules")
-	find_path(VST3SDK "CMakeLists.txt" "${NP2kai_SOURCE_DIR}/third_party/vst3sdk")
-	if(NOT VST3SDK)
-		execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init --recursive ${NP2kai_SOURCE_DIR}/third_party/vst3sdk)
-	endif()
-	add_subdirectory("third_party/vst3sdk")
-	list(APPEND lib_vst3sdk_libraries "vst3sdk")
-endif()
-
 # target base
 add_library(NP2kai_bbase INTERFACE)
 target_compile_definitions(NP2kai_bbase INTERFACE ${NP2kai_common_definitions} "NP2KAI_GIT_TAG=\"${NP2kai_GIT_TAG}\"" "NP2KAI_GIT_HASH=\"${NP2kai_GIT_HASH}\"")
 target_include_directories(NP2kai_bbase INTERFACE ${NP2kai_common_include_dirs})
 target_sources(NP2kai_bbase INTERFACE ${NP2kai_common_sources})
-# Force compiler.h as the first include for all C translation units to fix
-# alphabetically-sorted include order introduced in recent upstream merges.
+target_compile_features(NP2kai_bbase INTERFACE c_std_11)
+# Only C sources need the platform types before their first include.
 if(MSVC)
-	target_compile_options(NP2kai_bbase INTERFACE "$<$<COMPILE_LANGUAGE:C>:/FIcompiler.h>")
+	target_compile_features(NP2kai_bbase INTERFACE cxx_std_17)
+	target_compile_options(NP2kai_bbase INTERFACE /utf-8 /bigobj)
+	target_compile_definitions(NP2kai_bbase INTERFACE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+
+	# Visual Studio shares target-level compile options across C and C++.
+	set(NP2kai_c_sources
+		${NP2kai_common_sources} ${NP2kai_normal_sources} ${NP2kai_ia32_sources}
+		${NP2kai_HAXM_sources} ${NP2kai_Network_sources}
+		${NP2kai_SDL_sources} ${NP2kai_SDL_Windows_sources}
+	)
+	list(FILTER NP2kai_c_sources INCLUDE REGEX "[.]c$")
+	set_property(SOURCE ${NP2kai_c_sources} APPEND PROPERTY COMPILE_OPTIONS /FIcompiler.h)
 else()
+	# YMFM uses std::make_unique.
+	target_compile_features(NP2kai_bbase INTERFACE cxx_std_14)
 	target_compile_options(NP2kai_bbase INTERFACE "$<$<COMPILE_LANGUAGE:C>:-include;compiler.h>")
 endif()
 
@@ -475,13 +435,6 @@ add_library(np2_audio STATIC platform/shared/audio/np2_audio.c)
 foreach(module IN ITEMS np2_runtime np2_audio)
 	target_link_libraries(${module} PUBLIC SDL3::SDL3)
 	target_compile_features(${module} PRIVATE c_std_99)
-	if(MSVC)
-		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-			set_property(TARGET ${module} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDebug")
-		else()
-			set_property(TARGET ${module} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
-		endif()
-	endif()
 endforeach()
 target_link_libraries(NP2kai_bbase INTERFACE np2_audio np2_runtime)
 if(NP2kai_Windows AND NOT MSVC_VERSION)
@@ -519,36 +472,18 @@ if(BUILD_SDL)
 	target_link_libraries(NP2kai_SDL3_base INTERFACE np2_video np2_input)
 	target_sources(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_sources} ${NP2kai_Network_sources})
 	target_compile_definitions(NP2kai_SDL3_base INTERFACE ${NP2kai_SDL_definitions} "USE_SDL=3" ${lib_SDL_ttf_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-	target_include_directories(NP2kai_SDL3_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-	if(MINGW OR MSYS OR CYGWIN)
-		target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries} dxguid winmm mad)
-	else()
-		target_link_libraries(NP2kai_SDL3_base INTERFACE ${lib_math_libraries} ${lib_vst3sdk_libraries} SDL3::SDL3 SDL3_ttf::SDL3_ttf ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_dl_libraries})
+	target_include_directories(NP2kai_SDL3_base INTERFACE ${LIBCDIO_INCLUDE_DIRS} ${LIBUSB_1_INCLUDE_DIRS})
+	target_link_libraries(NP2kai_SDL3_base INTERFACE
+		SDL3::SDL3 SDL3_ttf::SDL3_ttf
+		${lib_math_libraries} ${lib_dl_libraries}
+		${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES}
+	)
+	if(MSVC)
+		target_link_libraries(NP2kai_SDL3_base INTERFACE dxguid winmm advapi32)
+	elseif(MINGW OR MSYS OR CYGWIN)
+		target_link_libraries(NP2kai_SDL3_base INTERFACE dxguid winmm mad)
 	endif()
-endif()
 
-if(MSVC_VERSION)
-	add_subdirectory(platform/win32/resources/932)
-	add_subdirectory(platform/win32/resources/936)
-	add_subdirectory(platform/win32/resources/950)
-	add_subdirectory(platform/win32/resources/1252)
-
-	add_library(NP2kai_Windows_base INTERFACE)
-	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-		target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MTd)
-	else()
-		target_compile_options(NP2kai_Windows_base INTERFACE /utf-8 /GS /MT)
-	endif()
-	target_compile_definitions(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_definitions} ${NP2kai_extra_definitions} ${NP2kai_LinkBreak_definitions} ${NP2kai_Network_definitions} ${libcdio_definitions} ${libusb_1_definitions})
-	target_include_directories(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_include_dirs} ${LIBCDIO_INCLUDE_DIRS} ${Libusb1_INCLUDE_DIRS} ${lib_vst3sdk_include_dirs})
-	target_sources(NP2kai_Windows_base INTERFACE ${NP2kai_Windows_sources} ${NP2kai_Network_sources})
-	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-		target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmtd libucrtd libvcruntimed libcpmtd dxguid d3d9 ddraw dinput8 ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
-	else()
-		target_link_libraries(NP2kai_Windows_base INTERFACE winmm shlwapi comctl32 atls libcmt libucrt libvcruntime libcpmt dxguid d3d9 ddraw dinput8 ws2_32 ${LIBCDIO_LINK_LIBRARIES} ${LIBUSB_1_LINK_LIBRARIES} ${lib_vst3sdk_libraries})
-	endif()
-endif()
-if(BUILD_SDL)
 	if(NP2kai_Windows)
 		list(APPEND NP2kai_target_include_dirs ${NP2kai_SDL_Windows_include_dirs})
 		list(APPEND NP2kai_target_sources ${NP2kai_SDL_Windows_sources})
@@ -600,6 +535,8 @@ if(BUILD_SDL)
 	target_include_directories(sdlnp21kai_HAXM PUBLIC ${NP2kai_target_include_dirs})
 	target_link_libraries(sdlnp21kai_HAXM NP21kai_HAXM_base NP2kai_SDL3_base)
 
+	install(FILES LICENSE DESTINATION bin)
+	install(DIRECTORY LICENSES DESTINATION bin)
 	if(BUILD_I286)
 		set_target_properties(sdlnp21kai sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL TRUE)
 		install(TARGETS sdlnp2kai RUNTIME DESTINATION bin)
@@ -611,42 +548,5 @@ if(BUILD_SDL)
 		else()
 			set_target_properties(sdlnp21kai_HAXM PROPERTIES EXCLUDE_FROM_ALL TRUE)
 		endif()
-	endif()
-endif()
-
-if(MSVC)
-	add_executable(NP2kai_windows WIN32 ${NP2kai_Windows_sources})
-	target_link_libraries(NP2kai_windows NP2kai_base NP2kai_Windows_base)
-
-	add_executable(NP21kai_windows WIN32 ${NP2kai_Windows_sources})
-	target_link_libraries(NP21kai_windows NP21kai_base NP2kai_Windows_base)
-
-	add_executable(NP21kai_HAXM_windows WIN32 ${NP2kai_Windows_sources})
-	target_link_libraries(NP21kai_HAXM_windows NP21kai_HAXM_base NP2kai_Windows_base)
-
-	if(BUILD_DLL)
-		add_library(NP2kai_dll SHARED ${NP2kai_Windows_sources})
-		target_link_libraries(NP2kai_dll NP2kai_base NP2kai_Windows_base)
-		set_target_properties(NP2kai_dll PROPERTIES OUTPUT_NAME "NP2kai")
-
-		add_library(NP21kai_dll SHARED ${NP2kai_Windows_sources})
-		target_link_libraries(NP21kai_dll NP21kai_base NP2kai_Windows_base)
-		set_target_properties(NP21kai_dll PROPERTIES OUTPUT_NAME "NP21kai")
-	endif()
-
-	if(NOT BUILD_I286)
-		set_target_properties(NP2kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
-		if(BUILD_DLL)
-			set_target_properties(NP2kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	else()
-		set_target_properties(NP21kai_windows PROPERTIES EXCLUDE_FROM_ALL true)
-		set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
-		if(BUILD_DLL)
-			set_target_properties(NP21kai_dll PROPERTIES EXCLUDE_FROM_ALL true)
-		endif()
-	endif()
-	if(NOT BUILD_HAXM)
-		set_target_properties(NP21kai_HAXM_windows PROPERTIES EXCLUDE_FROM_ALL true)
 	endif()
 endif()

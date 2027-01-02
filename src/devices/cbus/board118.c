@@ -92,11 +92,7 @@ static void board118_opl3_s98put(REG8 bank, UINT addr, REG8 dat)
 
 #ifdef USE_MAME
 #ifdef USE_MAME_BSD
-#if _MSC_VER < 1900
-#include <audio/mamebsdsub/np2interop.h>
-#else
 #include <audio/mamebsd/np2interop.h>
-#endif
 #else
 #include <audio/mame/np2interop.h>
 #endif

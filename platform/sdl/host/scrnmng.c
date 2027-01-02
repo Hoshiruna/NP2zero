@@ -451,9 +451,6 @@ void scrnmng_reset_texture(void) {
 	scrnmng_update();
 }
 
-void scrnmng_updatefsres(void) {}
-void scrnmng_blthdc(void) {}
-
 void scrnmng_bltwab(void) {
 #if defined(SUPPORT_WAB)
 	if (!np2wabwnd.pixels || resize_frame(np2wab.realWidth, np2wab.realHeight) != SUCCESS)

@@ -977,39 +977,7 @@ static void set_fileattr(INTRST intrst) {
 	attr = MEMR_READ16(CPU_SS, CPU_BP + sizeof(IF4INTR)) & 0x37;
 
 	hostattr = file_attr(hdp.szPath);
-#if defined(NP2_WIN)
-	hostattr &= ~(FILEATTR_READONLY | FILEATTR_HIDDEN | FILEATTR_ARCHIVE | FILEATTR_SYSTEM);
-	if (attr & 0x01)
-	{
-		hostattr |= FILEATTR_READONLY;
-	}
-	if (attr & 0x02)
-	{
-		hostattr |= FILEATTR_HIDDEN;
-	}
-	if (attr & 0x04)
-	{
-		hostattr |= FILEATTR_SYSTEM;
-	}
-	if (attr & 0x20)
-	{
-		hostattr |= FILEATTR_ARCHIVE;
-	}
-	if (hostattr == 0)
-	{
-		hostattr |= FILEATTR_NORMAL;
-	}
-	if (file_setattr(hdp.szPath, hostattr))
-	{
-		fail(intrst, ERR_ACCESSDENIED);
-	}
-	else
-	{
-		succeed(intrst);
-	}
-#else
 	succeed(intrst);
-#endif
 }
 
 /* 0F */

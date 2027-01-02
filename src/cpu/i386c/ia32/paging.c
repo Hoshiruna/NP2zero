@@ -34,18 +34,6 @@
 #define	IA32_MEMORY_FAST_PATH	1
 #endif
 
-#if defined(SUPPORT_WAB_NPDISP)
-#define NPDISP_WINDOW_MAGIC	0x504e
-extern UINT32	g_npdisp_windowAddr;
-#ifdef __cplusplus
-extern "C" {
-#endif
-void npdisp_exec(void);
-#ifdef __cplusplus
-}
-#endif
-#endif
-
 /*
  * ページフォルト例外
  *

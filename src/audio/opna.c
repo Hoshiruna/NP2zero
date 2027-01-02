@@ -2,11 +2,6 @@
  * @file	opna.c
  * @brief	Implementation of OPNA
  */
-#if defined(NP2_WIN)
-#define bool _Bool
-#define false FALSE
-#endif
-
 #include <compiler.h>
 #include "opna.h"
 #include <pccore.h>
@@ -16,70 +11,53 @@
 #include <audio/s98.h>
 #include <common/generic/keydisp.h>
 #if defined(SUPPORT_FMGEN)
-#include <math.h>
-#include <audio/fmgen/fmgen_fmgwrap.h>
+	#include <math.h>
+	#include <fmgen/fmgen_fmgwrap.h>
 #endif	/* SUPPORT_FMGEN */
 
 static void writeRegister(POPNA opna, UINT nAddress, REG8 cData);
 static void writeExtendedRegister(POPNA opna, UINT nAddress, REG8 cData);
 
 #if defined(SUPPORT_FMGEN)
-// dB = 20 log10( (音量0〜1) * (pow(10, 最大dB値/20) - pow(10, 最小dB値/20)) + pow(10, 最小dB値/20) )
-//#define LINEAR2DB(a)	(20 * log10((a) * (pow(10.0, 20/20) - pow(10.0, -192/20)) + pow(10.0, -192/20)))
-#define LINEAR2DB(a)	(pow(a,0.12)*(20+192) - 192)	// XXX: fmgen音量と猫音源音量を一致させるための実験式･･･
+// Match the original NP2 volume curve for all four FMGEN mixers.
+static int fmgen_volume_db(int volume)
+{
+	return (int)(pow((double)volume / 128, 0.12) * 212 - 192);
+}
 
-// XXX: 音量調整を出来るようにするためにとりあえず･･･
-POPNA opnalist[OPNA_MAX] = {0}; 
-int opnalistconunt = 0;
-void opnalist_push(POPNA opna)
+static void set_fmgen_volume(void (*set_volume)(void*, int), int volume)
 {
-	int i;
-	for(i=0;i<opnalistconunt;i++){
-		if(opnalist[i] == opna) return;
+	if(!enable_fmgen) {
+		return;
 	}
-	opnalist[opnalistconunt] = opna;
-	opnalistconunt++;
-}
-void opnalist_remove(POPNA opna)
-{
-	int i;
-	for(i=0;i<opnalistconunt;i++){
-		if(opnalist[i] == opna) break;
-	}
-	if(i == opnalistconunt) return;
-	opnalistconunt--;
-	for(;i<opnalistconunt;i++){
-		opnalist[i] = opnalist[i+1];
+	const int db = fmgen_volume_db(volume);
+	for(size_t i = 0; i < NELEMENTS(g_opna); ++i) {
+		if(g_opna[i].fmgen) {
+			set_volume(g_opna[i].fmgen, db);
+		}
 	}
 }
-void opnalist_clear()
+
+void opna_fmgen_setallvolumeFM_linear(int volume)
 {
-	opnalistconunt = 0;
+	set_fmgen_volume(OPNA_SetVolumeFM, volume);
 }
-void opna_fmgen_setallvolumeFM_linear(int lvol)
+
+void opna_fmgen_setallvolumePSG_linear(int volume)
 {
-	for(int i=0;i<opnalistconunt;i++){
-		OPNA_SetVolumeFM(opnalist[i]->fmgen, (int)LINEAR2DB((double)lvol / 128));
-	}
+	set_fmgen_volume(OPNA_SetVolumePSG, volume);
 }
-void opna_fmgen_setallvolumePSG_linear(int lvol)
+
+void opna_fmgen_setallvolumeADPCM_linear(int volume)
 {
-	for(int i=0;i<opnalistconunt;i++){
-		OPNA_SetVolumePSG(opnalist[i]->fmgen, (int)LINEAR2DB((double)lvol / 128));
-	}
+	set_fmgen_volume(OPNA_SetVolumeADPCM, volume);
 }
-void opna_fmgen_setallvolumeADPCM_linear(int lvol)
+
+void opna_fmgen_setallvolumeRhythmTotal_linear(int volume)
 {
-	for(int i=0;i<opnalistconunt;i++){
-		OPNA_SetVolumeADPCM(opnalist[i]->fmgen, (int)LINEAR2DB((double)lvol / 128));
-	}
+	set_fmgen_volume(OPNA_SetVolumeRhythmTotal, volume);
 }
-void opna_fmgen_setallvolumeRhythmTotal_linear(int lvol)
-{
-	for(int i=0;i<opnalistconunt;i++){
-		OPNA_SetVolumeRhythmTotal(opnalist[i]->fmgen, (int)LINEAR2DB((double)lvol / 128));
-	}
-}
+
 #endif	/* SUPPORT_FMGEN */
 
 /**
@@ -99,11 +77,27 @@ void opna_construct(POPNA opna)
 void opna_destruct(POPNA opna)
 {
 #if defined(SUPPORT_FMGEN)
-	if(enable_fmgen) {
-		if(opna->fmgen) OPNA_Destruct(opna->fmgen);
-	}
+	OPNA_Destruct(opna->fmgen);
+	opna->fmgen = NULL;
 #endif	/* SUPPORT_FMGEN */
 }
+
+#if defined(SUPPORT_FMGEN)
+static int create_fmgen(POPNA opna)
+{
+	if(!np2cfg.samplingrate) {
+		return 0;
+	}
+	OEMCHAR path[MAX_PATH];
+	getbiospath(path, "", NELEMENTS(path));
+	opna->fmgen = OPNA_Construct();
+	if(!opna->fmgen || !OPNA_Init(opna->fmgen, OPNA_CLOCK * 2, np2cfg.samplingrate, false, path)) {
+		opna_destruct(opna);
+		return 0;
+	}
+	return 1;
+}
+#endif
 
 /**
  * Reset
@@ -115,18 +109,16 @@ void opna_reset(POPNA opna, REG8 cCaps)
 	UINT i;
 #if defined(SUPPORT_FMGEN)
 	UINT j;
-	OEMCHAR	path[MAX_PATH];
 
+	opna_destruct(opna);
+	if(enable_fmgen && !create_fmgen(opna)) {
+		enable_fmgen = 0;
+	}
 	if(enable_fmgen) {
-		if(!opna->fmgen) OPNA_Destruct(opna->fmgen);
-		opna->fmgen = OPNA_Construct();
-		OPNA_Init(opna->fmgen, OPNA_CLOCK*2, np2cfg.samplingrate, false, "");
-		getbiospath(path, "", NELEMENTS(path));
-		OPNA_LoadRhythmSample(opna->fmgen, path);
-		OPNA_SetVolumeFM(opna->fmgen, pow((double)np2cfg.vol_fm / 128, 0.12) * (20 + 192) - 192);
-		OPNA_SetVolumePSG(opna->fmgen, pow((double)np2cfg.vol_ssg / 128, 0.12) * (20 + 192) - 192);
-		OPNA_SetVolumeADPCM(opna->fmgen, pow((double)np2cfg.vol_pcm / 128, 0.12) * (20 + 192) - 192);
-		OPNA_SetVolumeRhythmTotal(opna->fmgen, pow((double)np2cfg.vol_rhythm / 128, 0.12) * (20 + 192) - 192);
+		OPNA_SetVolumeFM(opna->fmgen, fmgen_volume_db(np2cfg.vol_fm));
+		OPNA_SetVolumePSG(opna->fmgen, fmgen_volume_db(np2cfg.vol_ssg));
+		OPNA_SetVolumeADPCM(opna->fmgen, fmgen_volume_db(np2cfg.vol_adpcm));
+		OPNA_SetVolumeRhythmTotal(opna->fmgen, fmgen_volume_db(np2cfg.vol_rhythm));
 	}
 #endif	/* SUPPORT_FMGEN */
 
@@ -176,13 +168,6 @@ void opna_reset(POPNA opna, REG8 cCaps)
 	opngen_setvol(np2cfg.vol_fm);
 	psggen_setvol(np2cfg.vol_ssg);
 	rhythm_setvol(np2cfg.vol_rhythm);
-#if defined(SUPPORT_FMGEN)
-	if(np2cfg.usefmgen) {
-		opna_fmgen_setallvolumeFM_linear(np2cfg.vol_fm);
-		opna_fmgen_setallvolumePSG_linear(np2cfg.vol_ssg);
-		opna_fmgen_setallvolumeRhythmTotal_linear(np2cfg.vol_rhythm);
-	}
-#endif	/* SUPPORT_FMGEN */
 	for (UINT i = 0; i < NELEMENTS(g_opna); i++)
 	{
 		rhythm_update(&g_opna[i].rhythm);
@@ -329,7 +314,7 @@ void opna_bind(POPNA opna)
 
 #if defined(SUPPORT_FMGEN)
 	if(enable_fmgen) {
-		sound_streamregist(opna->fmgen, (SOUNDCB)OPNA_Mix);
+		sound_streamregist(opna->fmgen, OPNA_Mix);
 	} else {
 #endif	/* SUPPORT_FMGEN */
 	if (cCaps & OPNA_HAS_PSG)
@@ -657,9 +642,13 @@ int opna_sfsave(PCOPNA opna, STFLAGH sfh, const SFENTRY *tbl)
 #if defined(SUPPORT_FMGEN)
 	ret |= statflag_write(sfh, &enable_fmgen, sizeof(enable_fmgen));
 	if(enable_fmgen) {
-		void* buf;
-
-		buf = malloc(fmgen_opnadata_size);
+		if(!opna->fmgen) {
+			return STATFLAG_FAILURE;
+		}
+		void* buf = calloc(1, fmgen_opnadata_size);
+		if(!buf) {
+			return STATFLAG_FAILURE;
+		}
 		OPNA_DataSave(opna->fmgen, buf);
 		ret |= statflag_write(sfh, buf, fmgen_opnadata_size);
 		free(buf);
@@ -683,19 +672,31 @@ int opna_sfsave(PCOPNA opna, STFLAGH sfh, const SFENTRY *tbl)
 int opna_sfload(POPNA opna, STFLAGH sfh, const SFENTRY *tbl)
 {
 	int ret = statflag_read(sfh, &opna->s, sizeof(opna->s));
+	if(ret != STATFLAG_SUCCESS) {
+		return ret;
+	}
 #if defined(SUPPORT_FMGEN)
-	if(statflag_read(sfh, &enable_fmgen, sizeof(enable_fmgen))==STATFLAG_SUCCESS){
-		if(enable_fmgen) {
-			OEMCHAR	path[MAX_PATH];
-			void* buf;
-
-			buf = malloc(fmgen_opnadata_size);
-			ret |= statflag_read(sfh, buf, fmgen_opnadata_size);
-			OPNA_DataLoad(opna->fmgen, buf);
+	UINT8 saved_fmgen;
+	if(statflag_read(sfh, &saved_fmgen, sizeof(saved_fmgen)) == STATFLAG_SUCCESS) {
+		if(saved_fmgen) {
+			OEMCHAR path[MAX_PATH];
+			if(!opna->fmgen && !create_fmgen(opna)) {
+				return STATFLAG_FAILURE;
+			}
+			void* buf = malloc(fmgen_opnadata_size);
+			if(!buf || statflag_read(sfh, buf, fmgen_opnadata_size) != STATFLAG_SUCCESS) {
+				free(buf);
+				return STATFLAG_FAILURE;
+			}
+			bool loaded = OPNA_DataLoad(opna->fmgen, buf);
 			free(buf);
+			if(!loaded) {
+				return STATFLAG_FAILURE;
+			}
 			getbiospath(path, "", NELEMENTS(path));
 			OPNA_LoadRhythmSample(opna->fmgen, path);
 		}
+		enable_fmgen = saved_fmgen;
 	}
 #endif	/* SUPPORT_FMGEN */
 	if (opna->s.cCaps & OPNA_HAS_ADPCM)

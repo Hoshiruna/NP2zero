@@ -453,6 +453,6 @@ static char *GetNetWorkDeviceGuid(const char *pDisplayName, char *pszBuf, DWORD 
 	}
 	return pszBuf;
 }
-#endif // defined(NP2_WIN)
+	#endif
 
 #endif /* SUPPORT_NET */

@@ -144,14 +144,6 @@ uint8_t* vramptr_cmp; // メモリ更新を検出するためのvramptrのコピ
 
 DisplayState ds = {0}; // np21/wでは実質的に使われない
 
-#if defined(NP2_WIN)
-BITMAPINFO *ga_bmpInfo; // CIRRUS VGAのVRAM映像を転送する時に使うBITMAPINFO構造体
-BITMAPINFO *ga_bmpInfo_cursor; // CIRRUS VGAのカーソル画像を転送する時に使うBITMAPINFO構造体
-HBITMAP		ga_hbmp_cursor; // CIRRUS VGAのカーソルのHBITMAP
-HDC			ga_hdc_cursor; // CIRRUS VGAのカーソル画像のHDC
-
-static HCURSOR ga_hFakeCursor = NULL; // ハードウェアカーソル（仮）CIRRUS VGAのカーソル画像が上手く表示出来ない場合用
-#endif
 
 #if defined(SUPPORT_IA32_HAXM)
 #define MMIO_MODE_MMIO	0
@@ -5357,9 +5349,6 @@ void cirrus_reset(void *opaque)
 	}
 	pc98_cirrus_setWABreg();
 	
-#if defined(NP2_WIN)
-	BitBlt(np2wabwnd.hDCBuf, 0, 0, WAB_MAX_WIDTH, WAB_MAX_HEIGHT, NULL, 0, 0, BLACKNESS);
-#endif
 	if ((np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC || np2clvga.gd54xxtype == CIRRUS_98ID_WSN || np2clvga.gd54xxtype == CIRRUS_98ID_WSN_A2F) {
 		memset(s->vram_ptr, 0x00, s->real_vram_size);
 	}else{
@@ -5400,24 +5389,6 @@ void cirrus_reset(void *opaque)
 	cirrusvga_updated = 1;
 }
 
-#if defined(NP2_WIN)
-LOGPALETTE * NewLogPal(const uint8_t *pCirrusPalette , int iSize) {
-	LOGPALETTE *lpPalette;
-	int count;
-
-	lpPalette = (LOGPALETTE*)malloc(sizeof (LOGPALETTE) + iSize * sizeof (PALETTEENTRY));
-	lpPalette->palVersion = 0x0300;
-	lpPalette->palNumEntries = iSize;
-	
-	for (count = 0 ; count < iSize ; count++) {
-		lpPalette->palPalEntry[count].peRed = c6_to_8(pCirrusPalette[count*3]);
-		lpPalette->palPalEntry[count].peGreen = c6_to_8(pCirrusPalette[count*3+1]);
-		lpPalette->palPalEntry[count].peBlue = c6_to_8(pCirrusPalette[count*3+2]);
-		lpPalette->palPalEntry[count].peFlags = 0;
-	}
-	return lpPalette;
-}
-#endif
 
 void ConvertYUV2RGB(int width, unsigned char *srcYUV16, unsigned char *dstRGB32Line){
 	int j;
@@ -5469,10 +5440,6 @@ void ConvertYUV2RGB(int width, unsigned char *srcYUV16, unsigned char *dstRGB32L
 	}
 }
 
-#if defined(NP2_WIN)
-static HPALETTE cirrusvga_hPalette = NULL;
-static HPALETTE cirrusvga_oldPalette = NULL;
-#endif
 
 #if defined(NP2_SDL)
 static int cirrus_prepare_frame(const UINT8 *pixels, int width, int height, int pitch, int bpp) {
@@ -5515,10 +5482,6 @@ int cirrusvga_drawGraphic(){
 #endif
 	int i, j, width, height, bpp;
 	uint32_t_ line_offset = 0;
-#if defined(NP2_WIN)
-	LOGPALETTE * lpPalette;
-	HDC hdc = np2wabwnd.hDCBuf;
-#endif
 	static int waitscreenchange = 0;
 	int r;
 	int scanW = 0; // VRAM上の1ラインのデータ幅(byte)
@@ -5685,24 +5648,7 @@ int cirrusvga_drawGraphic(){
 	}
 
 	// 色数判定
-#if defined(NP2_WIN)
-	if(bpp==16){
-		// ビットフィールドでRGB565を指定
-		uint32_t_* bitfleld = (uint32_t_*)(ga_bmpInfo->bmiColors);
-		bitfleld[0] = 0x0000F800;
-		bitfleld[1] = 0x000007E0;
-		bitfleld[2] = 0x0000001F;
-		ga_bmpInfo->bmiHeader.biCompression = BI_BITFIELDS;
-	}else{
-		ga_bmpInfo->bmiHeader.biCompression = BI_RGB;
-	}
-#endif
 	// Windowsの16bitカラーは標準でRGB555なのでそのままbpp=16に変更
-#if defined(NP2_WIN)
-	if(bpp==15){
-		bpp = 16;
-	}
-#endif
 
 	// GA-98NB用
 	if((np2clvga.gd54xxtype & CIRRUS_98ID_GA98NBMASK) == CIRRUS_98ID_GA98NBIC){
@@ -5735,139 +5681,28 @@ int cirrusvga_drawGraphic(){
 	return cirrus_prepare_frame(vram_ptr, width, height, scanW, bpp);
 #else
 
-#if defined(NP2_WIN)
-	if(ga_bmpInfo->bmiHeader.biBitCount!=8 && bpp==8){
-		np2wab.paletteChanged = 1;
-	}
-
-	ga_bmpInfo->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-	ga_bmpInfo->bmiHeader.biWidth = width; // 仮セット
-	ga_bmpInfo->bmiHeader.biHeight = 1; // 仮セット
-	ga_bmpInfo->bmiHeader.biPlanes = 1;
-	ga_bmpInfo->bmiHeader.biBitCount = bpp;
-#endif
 	if(bpp<=8){
 		if(np2wab.paletteChanged){
-#if defined(NP2_WIN)
-			WORD* PalIndexes = (WORD*)((char*)ga_bmpInfo + sizeof(BITMAPINFOHEADER));
-			for (i = 0; i < 256; ++i) PalIndexes[i] = i;
-			lpPalette = NewLogPal(cirrusvga->palette , 1<<bpp);
-			if(cirrusvga_hPalette){
-				SelectPalette(hdc , cirrusvga_oldPalette, FALSE);
-				DeleteObject(cirrusvga_hPalette);
-			}
-			cirrusvga_hPalette = CreatePalette(lpPalette);
-			free(lpPalette);
-			cirrusvga_oldPalette = SelectPalette(hdc , cirrusvga_hPalette, FALSE);
-			RealizePalette(hdc);
-#endif
 			np2wab.paletteChanged = 0;
 		}
 		// 256モードなら素直に転送して良し
 		if(scanpixW*bpp/8==scanW){
 			if(scanshift){
 				// XXX: WABのスキャン位置シフト無視してるけど･･･
-#if defined(NP2_WIN)
-				ga_bmpInfo->bmiHeader.biWidth = scanpixW;
-				ga_bmpInfo->bmiHeader.biHeight = -height;
-				scanptr = vram_ptr;
-				SetDIBitsToDevice(
-					hdc , 0 , 0 ,
-					ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-					0 , 0 , 0 , -ga_bmpInfo->bmiHeader.biHeight ,
-					vram_ptr+scanshift*bpp/8 , ga_bmpInfo , DIB_PAL_COLORS
-				);
-				//int scanshiftY = scanshift/scanpixW;
-				//ga_bmpInfo->bmiHeader.biWidth = scanpixW;
-				//ga_bmpInfo->bmiHeader.biHeight = -height;
-				//SetDIBitsToDevice(
-				//	hdc , 0 , 0 ,
-				//	ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-				//	0 , 0 , scanshiftY , -ga_bmpInfo->bmiHeader.biHeight ,
-				//	vram_ptr , ga_bmpInfo , DIB_PAL_COLORS
-				//);
-				//SetDIBitsToDevice(
-				//	hdc , 0 , 0 ,
-				//	ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-				//	0 , 0 , 0 , scanshiftY ,
-				//	vram_ptr , ga_bmpInfo , DIB_PAL_COLORS
-				//);
-#endif
 			}else{
-#if defined(NP2_WIN)
-				ga_bmpInfo->bmiHeader.biWidth = scanpixW;
-				ga_bmpInfo->bmiHeader.biHeight = -height;
-				scanptr = vram_ptr;
-				SetDIBitsToDevice(
-					hdc , 0 , 0 ,
-					ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-					0 , 0 , 0 , -ga_bmpInfo->bmiHeader.biHeight ,
-					vram_ptr , ga_bmpInfo , DIB_PAL_COLORS
-				);
-#endif
 			}
 		}else{
 			// ズレがあるなら1ラインずつ転送
-#if defined(NP2_WIN)
-			scanptr = vram_ptr;
-			for(i=0;i<height;i++){
-				ga_bmpInfo->bmiHeader.biWidth = width;
-				ga_bmpInfo->bmiHeader.biHeight = 1;
-				r = SetDIBitsToDevice(
-					hdc , 0 , i ,
-					width , 1 ,
-					0 , 0 , 0 , 1 ,
-					scanptr , ga_bmpInfo , DIB_PAL_COLORS
-				);
-				scanptr += scanW;
-			}
-#endif
 		}
 	}else{
 		np2wab.paletteChanged = 0; // パレットではないので更新不要
 		if(scanpixW*bpp/8==scanW){
 			if(scanshift){
 				// XXX: スキャン位置シフト
-#if defined(NP2_WIN)
-				ga_bmpInfo->bmiHeader.biWidth = scanpixW;
-				ga_bmpInfo->bmiHeader.biHeight = -height;
-				scanptr = vram_ptr;
-				SetDIBitsToDevice(
-					hdc , 0 , 0 ,
-					ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-					0 , 0 , 0 , -ga_bmpInfo->bmiHeader.biHeight ,
-					vram_ptr+scanshift*bpp/8 , ga_bmpInfo , DIB_RGB_COLORS
-				);
-#endif
 			}else{
-#if defined(NP2_WIN)
-				ga_bmpInfo->bmiHeader.biWidth = scanpixW;
-				ga_bmpInfo->bmiHeader.biHeight = -height;
-				scanptr = vram_ptr;
-				SetDIBitsToDevice(
-					hdc , 0 , 0 ,
-					ga_bmpInfo->bmiHeader.biWidth , -ga_bmpInfo->bmiHeader.biHeight ,
-					0 , 0 , 0 , -ga_bmpInfo->bmiHeader.biHeight ,
-					vram_ptr , ga_bmpInfo , DIB_RGB_COLORS
-				);
-#endif
 			}
 		}else{
 			// ズレがあるなら1ラインずつ転送
-#if defined(NP2_WIN)
-			scanptr = vram_ptr;
-			for(i=0;i<height;i++){
-				ga_bmpInfo->bmiHeader.biWidth = width;
-				ga_bmpInfo->bmiHeader.biHeight = 1;
-				r = SetDIBitsToDevice(
-					hdc , 0 , i ,
-					width , 1 ,
-					0 , 0 , 0 , 1 ,
-					scanptr , ga_bmpInfo , DIB_RGB_COLORS
-				);
-				scanptr += scanW;
-			}
-#endif
 		}
 	}
 	
@@ -5897,98 +5732,7 @@ int cirrusvga_drawGraphic(){
 		int vidwnd_yuv = 0;
 		if(vidwnd_horizontalZoom > 0) vidwnd_dstwidth = vidwnd_srcwidth * 256 / vidwnd_horizontalZoom;
 		if(vidwnd_verticalZoom > 0) vidwnd_srcheight = vidwnd_dstheight * vidwnd_verticalZoom / 256;
-#if defined(NP2_WIN)
-		switch(vidwnd_format){
-		case 0: // YUV 4:2:2 UYVY
-			vidwnd_yuv = 1;
-			vidwnd_bpp = 32;
-			ga_bmpInfo->bmiHeader.biCompression = BI_RGB;
-			break;
-		case 4: // RGB555
-			//// XXX: RGB555になってない？？？
-			//ga_bmpInfo->bmiHeader.biCompression = BI_RGB;
-			//break;
-		case 5: // RGB565
-			// ビットフィールドでRGB565を指定
-			bitfleld = (uint32_t_*)(ga_bmpInfo->bmiColors);
-			bitfleld[0] = 0x0000F800;
-			bitfleld[1] = 0x000007E0;
-			bitfleld[2] = 0x0000001F;
-			ga_bmpInfo->bmiHeader.biCompression = BI_BITFIELDS;
-			break;
-		default:
-			break;
-		}
-		ga_bmpInfo->bmiHeader.biBitCount = vidwnd_bpp;
-		scanptr = vram_ptr + vidwnd_startAddress;
-#if defined(DEBUG_CIRRUS_VRAM)
-		scanptr = scanptr - 1280*16*memshift; // DEBUG
-#endif
-		if(vidwnd_dstwidth == vidwnd_srcwidth && vidwnd_dstheight == vidwnd_srcheight){
-			if(!vidwnd_yuv){
-				for(i=0;i<vidwnd_srcheight;i++){
-					ga_bmpInfo->bmiHeader.biWidth = width;
-					ga_bmpInfo->bmiHeader.biHeight = 1;
-					r = SetDIBitsToDevice(
-						hdc , vidwnd_dstX , vidwnd_dstY + i ,
-						vidwnd_srcwidth , 1 ,
-						0 , 0 , 0 , 1 ,
-						scanptr , ga_bmpInfo , DIB_RGB_COLORS
-					);
-					scanptr += vidwnd_srcpitch;
-				}
-			}else{
-				unsigned char *linebuf = (unsigned char*)malloc(vidwnd_srcwidth*4);
-				for(i=0;i<vidwnd_srcheight;i++){
-					ConvertYUV2RGB(vidwnd_srcwidth, (unsigned char *)scanptr, linebuf);
-					ga_bmpInfo->bmiHeader.biWidth = width;
-					ga_bmpInfo->bmiHeader.biHeight = 1;
-					r = SetDIBitsToDevice(
-						hdc , vidwnd_dstX , vidwnd_dstY + i ,
-						vidwnd_srcwidth , 1 ,
-						0 , 0 , 0 , 1 ,
-						linebuf , ga_bmpInfo , DIB_RGB_COLORS
-					);
-					scanptr += vidwnd_srcpitch;
-				}
-				free(linebuf);
-			}
-		}else{
-			if(!vidwnd_yuv){
-				for(i=0;i<vidwnd_dstheight;i++){
-					ga_bmpInfo->bmiHeader.biWidth = width;
-					ga_bmpInfo->bmiHeader.biHeight = 1;
-					r = StretchDIBits(
-						hdc , vidwnd_dstX , vidwnd_dstY + i ,
-						vidwnd_dstwidth , 1 ,
-						0 , 0 , vidwnd_srcwidth , 1 ,
-						scanptr + (i * vidwnd_srcheight / vidwnd_dstheight) * vidwnd_srcpitch, ga_bmpInfo , DIB_RGB_COLORS , SRCCOPY
-					);
-				}
-			}else{
-				int lastline = -1;
-				unsigned char *linebuf = (unsigned char*)malloc(vidwnd_srcwidth*4);
-				for(i=0;i<vidwnd_dstheight;i++){
-					int curline = (i * vidwnd_srcheight / vidwnd_dstheight);
-					if(lastline != curline){
-						ConvertYUV2RGB(vidwnd_srcwidth, (unsigned char *)(scanptr + curline * vidwnd_srcpitch), linebuf);
-						lastline = curline;
-					}
-					ga_bmpInfo->bmiHeader.biWidth = width;
-					ga_bmpInfo->bmiHeader.biHeight = 1;
-					r = StretchDIBits(
-						hdc , vidwnd_dstX , vidwnd_dstY + i ,
-						vidwnd_dstwidth , 1 ,
-						0 , 0 , vidwnd_srcwidth , 1 ,
-						linebuf, ga_bmpInfo , DIB_RGB_COLORS , SRCCOPY
-					);
-				}
-				free(linebuf);
-			}
-		}
-#else
 		// TODO: 非Windows用コードを書く
-#endif
 	}
 
     if ((cirrusvga->sr[0x12] & CIRRUS_CURSOR_SHOW)){
@@ -6002,9 +5746,6 @@ int cirrusvga_drawGraphic(){
 		}
 		if(np2cfg.gd5430fakecur){
 			// ハードウェアカーソルが上手く表示できない場合用
-#if defined(NP2_WIN)
-			DrawIcon(hdc, hwcur_x, hwcur_y, ga_hFakeCursor);
-#endif
 		}else{
 			//HPALETTE oldCurPalette;
 			int cursize = 32;
@@ -6023,88 +5764,8 @@ int cirrusvga_drawGraphic(){
 			if (cirrusvga->sr[0x12] & CIRRUS_CURSOR_LARGE) {
 				cursize = 64;
 			}
-#if defined(NP2_WIN)
-			BitBlt(ga_hdc_cursor , 0 , 0 , cursize , cursize , hdc , hwcur_x , hwcur_y , SRCCOPY);
-		
-			if(np2clvga.gd54xxtype == CIRRUS_98ID_PCI){
-				base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
-			}else if(np2clvga.gd54xxtype <= 0xff){
-				base = cirrusvga->vram_ptr + 1024 * 1024 - 16 * 1024; // ??? 1MB前提？
-			}else{
-				base = cirrusvga->vram_ptr + cirrusvga->real_vram_size - 16 * 1024;
-			}
-			if (height >= hwcur_y && 0 <= (hwcur_y + cursize)){
-				int y1, y2;
-				y1 = hwcur_y; 
-				y2 = hwcur_y+cursize; 
-				h = cursize;
-				dst = (uint32_t_ *)cursorptr;
-				dst += 64*64;
-				dst -= 64;
-				palette = cirrusvga->cirrus_hidden_palette;
-				color0 = rgb_to_pixel32(c6_to_8(palette[0x0 * 3]),
-											c6_to_8(palette[0x0 * 3 + 1]),
-											c6_to_8(palette[0x0 * 3 + 2]));
-				color1 = rgb_to_pixel32(c6_to_8(palette[0xf * 3]),
-											c6_to_8(palette[0xf * 3 + 1]),
-											c6_to_8(palette[0xf * 3 + 2]));
-				for(y=y1;y<y2;y++){
-					src = base;
-					if (cirrusvga->sr[0x12] & CIRRUS_CURSOR_LARGE) {
-						src += (cirrusvga->sr[0x13] & 0x3c) * 256;
-						src += (y - (int)hwcur_y) * 16;
-						poffset = 8;
-						content = ((uint32_t_ *)src)[0] |
-							((uint32_t_ *)src)[1] |
-							((uint32_t_ *)src)[2] |
-							((uint32_t_ *)src)[3];
-					} else {
-						src += (cirrusvga->sr[0x13] & 0x3f) * 256;
-						src += (y - (int)hwcur_y) * 4;
-						poffset = 128;
-						content = ((uint32_t_ *)src)[0] |
-							((uint32_t_ *)(src + 128))[0];
-					}
-					/* if nothing to draw, no need to continue */
-					x1 = hwcur_x;
-					if (x1 < width){
-						x2 = hwcur_x + cursize;
-						w = x2 - x1;
-						for(x=0;x<w;x++){
-							colortmp = *dst;
-							plane0 = src;
-							plane1 = src + poffset;
-							b0 = (plane0[(x) >> 3] >> (7 - ((x) & 7))) & 1;
-							b1 = (plane1[(x) >> 3] >> (7 - ((x) & 7))) & 1;
-							switch(b0 | (b1 << 1)) {
-							case 0:
-								break;
-							case 1:
-								colortmp ^= 0xffffff;
-								break;
-							case 2:
-								colortmp = color0;
-								break;
-							case 3:
-								colortmp = color1;
-								break;
-							}
-							*dst = colortmp;
-							dst++;
-						}
-						dst += (64 - w);
-					}
-					dst -= 64*2;
-				}
-			}
-			BitBlt(hdc , hwcur_x , hwcur_y , cursize , cursize , ga_hdc_cursor , 0 , 0 , SRCCOPY);
-#endif
 		}
 	}
-#if defined(NP2_WIN)
-	ga_bmpInfo->bmiHeader.biWidth = width; // 前回の解像度を保存
-	ga_bmpInfo->bmiHeader.biHeight = height; // 前回の解像度を保存
-#endif
 	return 1;
 #endif
 }
@@ -6827,9 +6488,6 @@ static void pc98_cirrus_reset(CirrusVGAState * s, int device_id, int is_pci)
 	
 	np2wab.relaystateext = 0;
 	np2wab_setRelayState(np2wab.relaystateint|np2wab.relaystateext);
-#if defined(NP2_WIN)
-	ShowWindow(np2wabwnd.hWndWAB, SW_HIDE); // 設定変更対策
-#endif
 
 	np2clvga.mmioenable = 0;
 	np2wab.paletteChanged = 1;
@@ -7347,53 +7005,6 @@ static void pc98_cirrus_deinit_common(CirrusVGAState * s, int device_id, int is_
 
 void pc98_cirrus_vga_init(void)
 {
-#if defined(NP2_WIN)
-	HDC hdc;
-	UINT i;
-	WORD* PalIndexes;
-    //CirrusVGAState *s;
-	//HBITMAP hbmp;
-	//BOOL b;
-
-	ga_bmpInfo = (BITMAPINFO*)calloc(1, sizeof(BITMAPINFO)+sizeof(WORD)*256);	
-	PalIndexes = (WORD*)((char*)ga_bmpInfo + sizeof(BITMAPINFOHEADER));
-	for (i = 0; i < 256; ++i) PalIndexes[i] = i;
-
-	if (cirrusvga_hPalette) {
-		DeleteObject(cirrusvga_hPalette);
-		cirrusvga_hPalette = NULL;
-	}
-
-	ga_bmpInfo_cursor = (BITMAPINFO*)calloc(1, sizeof(BITMAPINFO));	
-	
-#if defined(SUPPORT_IA32_HAXM)
-	vramptr = (uint8_t*)_aligned_malloc(CIRRUS_VRAM_SIZE*2, 4096); // 2倍取っておく
-	vramptr_cmp = (uint8_t*)_aligned_malloc(CIRRUS_VRAM_SIZE * 2, 4096); // 2倍取っておく
-#else
-	vramptr = (uint8_t*)malloc(CIRRUS_VRAM_SIZE*2); // 2倍取っておく
-#endif
-	
-	ga_bmpInfo_cursor->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-	ga_bmpInfo_cursor->bmiHeader.biPlanes = 1;
-	ga_bmpInfo_cursor->bmiHeader.biBitCount = 32;
-	ga_bmpInfo_cursor->bmiHeader.biCompression = BI_RGB;
-	ga_bmpInfo_cursor->bmiHeader.biWidth = 64;
-	ga_bmpInfo_cursor->bmiHeader.biHeight = 64;
-	ga_hbmp_cursor = CreateDIBSection(NULL, ga_bmpInfo_cursor, DIB_RGB_COLORS, (void **)(&cursorptr), NULL, 0);
-	hdc = GetDC(NULL);
-	ga_hdc_cursor = CreateCompatibleDC(hdc);
-	ReleaseDC(NULL, hdc);
-	SelectObject(ga_hdc_cursor, ga_hbmp_cursor);
-	
-	ds.surface = &np2vga_ds_surface;
-	ds.listeners = &np2vga_ds_listeners;
-	ds.mouse_set = np2vga_ds_mouse_set;
-	ds.cursor_define = np2vga_ds_cursor_define;
-	ds.next = NULL;
-
-	ga_hFakeCursor = LoadCursor(NULL, IDC_ARROW);
-
-#else
 	vramptr = (uint8_t*)malloc(CIRRUS_VRAM_SIZE*2); // 2倍取っておく
 
 	ds.surface = &np2vga_ds_surface;
@@ -7401,7 +7012,6 @@ void pc98_cirrus_vga_init(void)
 	ds.mouse_set = np2vga_ds_mouse_set;
 	ds.cursor_define = np2vga_ds_cursor_define;
 	ds.next = NULL;
-#endif
 
 	if(cirrusvga_opaque){
 		free(cirrusvga_opaque);
@@ -7501,10 +7111,6 @@ void pc98_cirrus_vga_bind(void)
 	
 	np2wabwnd.drawframe = cirrusvga_drawGraphic;
 
-#if defined(NP2_WIN)
-	ga_bmpInfo->bmiHeader.biWidth = 0;
-	ga_bmpInfo->bmiHeader.biHeight = 0;
-#endif
 
 	pc98_cirrus_vga_update_memp_map();
 	TRACEOUT(("CL-GD54xx: Window Accelerator Enabled"));
@@ -7538,23 +7144,10 @@ void pc98_cirrus_vga_shutdown(void)
 {
 	pc98_cirrus_vga_unregister_memp_map();
 	np2wabwnd.drawframe = NULL;
-#if defined(NP2_WIN)
-	free(ga_bmpInfo_cursor);
-	free(ga_bmpInfo);
-#endif
 #if defined(SUPPORT_IA32_HAXM)
-#if defined(NP2_WIN)
-	_aligned_free(vramptr);
-	_aligned_free(vramptr_cmp);
+	free(vramptr);
 #else
 	free(vramptr);
-#endif
-#else
-	free(vramptr);
-#endif
-#if defined(NP2_WIN)
-	DeleteDC(ga_hdc_cursor);
-	DeleteObject(ga_hbmp_cursor);
 #endif
 	if(cirrusvga_opaque){
 		free(cirrusvga_opaque);

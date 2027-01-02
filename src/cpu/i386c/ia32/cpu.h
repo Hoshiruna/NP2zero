@@ -39,7 +39,7 @@
 #include "instructions/fpu/softfloat/softfloat.h"
 #endif
 #if defined(SUPPORT_FPU_SOFTFLOAT3)
-#include "instructions/fpu/softfloat3/softfloat.h"
+	#include <softfloat3/softfloat.h>
 #endif
 
 #ifdef __cplusplus

@@ -7,7 +7,6 @@
 	"settings": {
 		"files.associations": {
 			"dosio.h": "c",
-			"np2mt.h": "c",
 			"cpu.h": "c",
 			"pc9861k.h": "c"
 		},
@@ -57,6 +56,7 @@
 			"${workspaceFolder}/src/core",
 			"${workspaceFolder}/platform/sdl",
 			"${workspaceFolder}/platform/shared",
+			"${workspaceFolder}/third_party",
 			"${workspaceFolder}/platform/sdl/windows/obj/vcpkg_installed/x64-windows/x64-windows/include"
 		],
 		"C_Cpp.default.forcedInclude": [
@@ -115,6 +115,8 @@
 			"SUPPORT_PC9821",
 			"SUPPORT_IDEIO",
 			"SUPPORT_LARGE_MEMORY",
+			"SUPPORT_FPU_DOSBOX",
+			"SUPPORT_FPU_DOSBOX2",
 			"SUPPORT_FPU_DOSBOX2_COMPATIBLE",
 			"SUPPORT_PEGC",
 			"SUPPORT_VGA_MODEX",
@@ -149,6 +151,9 @@
 			"USE_SDL=3",
 			"NP2_HOST_SHARED",
 			"SDL_MAIN_HANDLED",
+			"SUPPORT_WAVEREC",
+			"SUPPORT_ASYNC_CPU",
+			"SUPPORT_KEYDISP",
 			"NP2KAI_GIT_TAG=\"0.86.0.22\"",
 			"NP2KAI_GIT_HASH=\"unknown\""
 		],
@@ -196,9 +201,9 @@
 				"problemMatcher": "$gcc"
 			},
 			{
-				"label": "CMake: Legacy Win32 (MSVC)",
+				"label": "CMake: Standalone SDL3 (MSVC x64)",
 				"type": "shell",
-				"command": "cmake -S . -B build_win -A x64 && cmake --build build_win --config ${input:configuration} --target NP21kai_windows --parallel",
+				"command": "cmake -S . -B build_sdl_msvc -A x64 -DBUILD_SDL=ON && cmake --build build_sdl_msvc --config ${input:configuration} --target sdlnp21kai --parallel",
 				"options": {
 					"cwd": "${workspaceFolder}"
 				},

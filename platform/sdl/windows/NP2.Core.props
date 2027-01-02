@@ -12,7 +12,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\host;$(NP2Root)src\cpu\i386c;$(NP2Root)src\cpu\i386c\ia32;$(NP2Root)src;$(NP2Root)src\core;$(NP2Root)platform\sdl;$(NP2Root)platform\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\host;$(NP2Root)src\cpu\i386c;$(NP2Root)src\cpu\i386c\ia32;$(NP2Root)src;$(NP2Root)src\core;$(NP2Root)platform\sdl;$(NP2Root)platform\shared;$(NP2Root)third_party;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_WARNINGS;$(NP2Build);$(NP2Machine);$(NP2Processor);$(NP2Host);NP2KAI_GIT_TAG=&quot;$(NP2Version)&quot;;NP2KAI_GIT_HASH=&quot;$(NP2Revision)&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <!-- Legacy C files expect the platform types before any other header. -->
       <ForcedIncludeFiles>compiler.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>

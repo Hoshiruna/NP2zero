@@ -21,28 +21,13 @@ enum {
 	PIC_OCW3_ESMM	= 0x40
 };
 
-#if defined(NP2_WIN)
-static int pic_cs_initialized = 0;
-static CRITICAL_SECTION pic_cs;
-#else
 	// TODO: 非Windows用コードを書く
-#endif
 
 static void pic_enter_criticalsection(void){
-#if defined(NP2_WIN)
-	if(!pic_cs_initialized) return;
-	EnterCriticalSection(&pic_cs);
-#else
 	// TODO: 非Windows用コードを書く
-#endif
 }
 static void pic_leave_criticalsection(void){
-#if defined(NP2_WIN)
-	if(!pic_cs_initialized) return;
-	LeaveCriticalSection(&pic_cs);
-#else
 	// TODO: 非Windows用コードを書く
-#endif
 }
 
 static const _PICITEM def_master = {
@@ -409,26 +394,11 @@ static const IOINP pici00[4] = {
 #endif
 
 void pic_initialize(void) {
-#if defined(NP2_WIN)
-	if(!pic_cs_initialized){
-		memset(&pic_cs, 0, sizeof(pic_cs));
-		InitializeCriticalSection(&pic_cs);
-		pic_cs_initialized = 1;
-	}
-#else
 	// TODO: 非Windows用コードを書く
-#endif
 }
 
 void pic_deinitialize(void) {
-#if defined(NP2_WIN)
-	if(pic_cs_initialized){
-		DeleteCriticalSection(&pic_cs);
-		pic_cs_initialized = 0;
-	}
-#else
 	// TODO: 非Windows用コードを書く
-#endif
 }
 
 void pic_reset(const NP2CFG *pConfig) {

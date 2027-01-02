@@ -31,11 +31,7 @@
 
 #ifdef USE_MAME
 #ifdef USE_MAME_BSD
-#if _MSC_VER < 1900
-#include "audio/mamebsdsub/np2interop.h"
-#else
-#include "audio/mamebsd/np2interop.h"
-#endif
+		#include <audio/mamebsd/np2interop.h>
 #else
 #include "audio/mame/np2interop.h"
 #endif

@@ -764,12 +764,6 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("GANBBSEX"), INITYPE_BOOL,	&np2cfg.ga98nb_bigscrn_ex,	0},
 #endif
 
-#if defined(SUPPORT_WAB_NPDISP)
-	{OEMTEXT("USENPDSP"), INITYPE_BOOL,	&np2cfg.usenpdisp,	0},
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-	{OEMTEXT("USEGADSP"), INITYPE_BOOL,	&np2cfg.usega1280a,	0},
-#endif
 #if defined(SUPPORT_VGA_MODEX)
 	{OEMTEXT("USEMODEX"), INITYPE_BOOL,	&np2cfg.usemodex,	0},
 #endif

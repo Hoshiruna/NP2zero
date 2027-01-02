@@ -1,25 +1,23 @@
-# External dependencies and SDKs
-third_party/**
-cmake/vst3_cmake/**
+# Keep fmgen_fmgwrap and ymfm_c in the formatting pass.
+third_party/softfloat3/**
+third_party/fmgen/fmgen_diag.h
+third_party/fmgen/fmgen_file.*
+third_party/fmgen/fmgen_fmgen*
+third_party/fmgen/fmgen_fmtimer.*
+third_party/fmgen/fmgen_headers.h
+third_party/fmgen/fmgen_misc.h
+third_party/fmgen/fmgen_opm.*
+third_party/fmgen/fmgen_opna.*
+third_party/fmgen/fmgen_psg.*
+third_party/fmgen/fmgen_types.h
+third_party/ymfm/ymfm.h
+third_party/ymfm/ymfm_[afmops]*
 **/vcpkg_installed/**
 
 # Imported emulation code. Keep the NP2 adapters in the formatting pass.
 src/cpu/i386c/ia32/instructions/fpu/softfloat/**
-src/cpu/i386c/ia32/instructions/fpu/softfloat3/**
-src/audio/fmgen/fmgen_diag.h
-src/audio/fmgen/fmgen_file.*
-src/audio/fmgen/fmgen_fmgen*
-src/audio/fmgen/fmgen_fmtimer.*
-src/audio/fmgen/fmgen_headers.h
-src/audio/fmgen/fmgen_misc.h
-src/audio/fmgen/fmgen_opm.*
-src/audio/fmgen/fmgen_opna.*
-src/audio/fmgen/fmgen_psg.*
-src/audio/fmgen/fmgen_types.h
 src/audio/mame/fm*
 src/audio/mame/ym*
-src/audio/mamebsd/ymfm*
-src/audio/mamebsdsub/ymfm*
 src/video/wab/cirrus_vga*
 src/video/wab/vga_int.h
 src/video/wab/tgui9680.c
@@ -32,7 +30,6 @@ src/common/codecnv/ucs2sjis.c
 tools/misc/jisutf16pair.c
 tools/misc/sjisutf16pair.c
 platform/sdl/menu/base/menures.c
-platform/win32/sstpres.h
 **/*.res
 
 # Visual Studio, MSBuild and .NET outputs

@@ -1,0 +1,17 @@
+NP2zero changes to FMGEN 008
+FM Sound Generator with OPN/OPM interface
+Copyright (C) by cisc 1998, 2003.
+
+The library and its C interface live in third_party/fmgen. See
+fmgen_readme.txt for the original terms and fmgen_readme_kai.txt for
+the earlier NP2kai changes.
+
+fmgen_fmgwrap.cpp and fmgen_fmgwrap.h expose only the YM2608 operations
+used by NP2zero. The mixer matches the C audio callback. Allocation
+failures are handled inside the C++ interface.
+
+fmgen_opna.cpp keeps the NP2kai save record size and field order.
+OPNA::DataSave writes null pointers for rhythm samples. OPNA::DataLoad
+releases the current samples and ignores pointers from older files.
+The host reloads the samples from disk. LoadRhythmSample uses the
+existing cleanup path when sample allocation fails.

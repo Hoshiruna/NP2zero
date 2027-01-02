@@ -26,23 +26,12 @@
 #include <winnt.h>
 #endif
 
-#if defined(NP2_WIN)
-#elif defined(USE_SDL)
-#include <SDL3/SDL.h>
+#if defined(USE_SDL)
+	#include <SDL3/SDL.h>
 #else
-#error NP2 must be define target
+	#error Define USE_SDL for the NP2 host
 #endif
 
-#if defined(__cplusplus)
-#include <cstdio>
-#include <cstdlib>  // include cwchar
-#include <cstddef>
-#include <cstring>
-#include <cmath>
-#include <climits>
-#include <csetjmp>
-#include <cstdarg>
-#else
 #include <stdio.h>
 #include <stdlib.h>  // include wchar.h
 #include <stddef.h>
@@ -51,34 +40,11 @@
 #include <limits.h>
 #include <setjmp.h>
 #include <stdarg.h>
-#endif
 
 // C/C++ standard
 #if defined(__cplusplus)
 #include <inttypes.h>
-#if defined(__APPLE__)
-#include <cstdint>
-#if !defined(CPP11)
-#define CPP11
-#endif
-#elif defined(_MSC_VER)
 #include <stdint.h>
-#if !defined(CPP11)
-#define CPP11
-#endif
-#else
-#if __cplusplus >= 201103L
-#include <cstdint>
-#if !defined(CPP11)
-#define CPP11
-#endif
-#endif
-#if defined(__GXX_EXPERIMENTAL_CXX0X__)
-#if !defined(CPP0X)
-#define CPP0X
-#endif
-#endif
-#endif
 #if !defined(_MSC_VER)
 #if !defined(SUPPORT_SNPRINTF)
 #define SUPPORT_SNPRINTF
@@ -226,9 +192,9 @@ typedef bool BOOL;
 #if defined(SUPPORT_STRNLENS)
 #define	OEMSTRNLENS       strnlen_s
 #define	OEMSTRNLEN        strnlen_s
-#elif defined(C99) || defined(CPP11)
-#define	OEMSTRNLENS       strnlen
-#define	OEMSTRNLEN        strnlen
+#elif defined(C99) || defined(__cplusplus)
+	#define OEMSTRNLENS       strnlen
+	#define OEMSTRNLEN        strnlen
 #else
 #define	OEMSTRNLENS(s, z) strlen(s)
 #define	OEMSTRNLEN(s, z)  strlen(s)
@@ -241,11 +207,11 @@ typedef bool BOOL;
 #if defined(SUPPORT_SNPRINTF)
 #define	OEMSNPRINTF               snprintf
 #else
-#if defined(C99) || defined(CPP11)
-#define	OEMSNPRINTF(s, z, f, ...) sprintf(s, f, __VA_ARGS__)
-#else
-#define	OEMSNPRINTF(s, z, f, d)   sprintf(s, f, d)
-#endif
+	#if defined(C99) || defined(__cplusplus)
+		#define OEMSNPRINTF(s, z, f, ...) sprintf(s, f, __VA_ARGS__)
+	#else
+		#define OEMSNPRINTF(s, z, f, d)   sprintf(s, f, d)
+	#endif
 #endif
 #define	OEMSPRINTF                sprintf
 #define	SNPRINTF                  OEMSNPRINTF
@@ -303,7 +269,6 @@ typedef bool BOOL;
 #endif
 #endif
 
-#if !defined(NP2_WIN)
 #ifndef WINAPI
 #define WINAPI
 #endif
@@ -349,7 +314,6 @@ typedef union {
 
 #if defined(__WINRT__) && defined(_M_IX86)
 #define CreateFileW(f, a, s, sec, p, flg, t) CreateFile2(f, a, s, p, NULL)
-#endif
 #endif
 // <-- Windowsnize
 

@@ -40,12 +40,6 @@ static void trace_fmt_ex(const char *fmt, ...)
 #if defined(SUPPORT_CL_GD5430)
 #include	<video/wab/cirrus_vga_extern.h>
 #endif
-#if defined(SUPPORT_WAB_NPDISP)
-#include	"video/wab/npdisp.h"
-#endif
-#if defined(SUPPORT_WAB_GA1280A)
-#include	"video/wab/ga1280a.h"
-#endif
 #if defined(SUPPORT_PCI)
 #include	<firmware/bios/bios.h>
 #endif
@@ -722,12 +716,6 @@ static const MEMFNF memfnf = {
 // ----- slow版 fastで処理される部分は省略されているので、fast版からの呼び出しのみ可能
 
 static REG8 MEMCALL memp_read8_slow(UINT32 address) {
-#if defined(SUPPORT_WAB_GA1280A)
-	{
-		REG8 retValue;
-		if (ga1280a_memp_try_read8(address, &retValue)) return retValue;
-	}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 	if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 		UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -806,11 +794,6 @@ static REG8 MEMCALL memp_read8_slow(UINT32 address) {
 		return(memvgaf_rd8(address));
 	}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-	else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-		return(npdisp.mm_screenPtr[address - npdisp.mm_vramPhysicalAddr]);
-	}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 	else {
 		//			TRACEOUT(("out of mem (read8): %x", address));
 		return(0xff);
@@ -822,12 +805,6 @@ static REG16 MEMCALL memp_read16_slow(UINT32 address) {
 	REG16 ret;
 
 	if ((address + 1) & 0x7fff) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-		{
-			REG16 retValue;
-			if (ga1280a_memp_try_read16(address, &retValue)) return retValue;
-		}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -906,11 +883,6 @@ static REG16 MEMCALL memp_read16_slow(UINT32 address) {
 			return(memvgaf_rd16(address));
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			return(LOADINTELWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr)));
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 			//			TRACEOUT(("out of mem (read16): %x", address));
 			return(0xffff);
@@ -928,12 +900,6 @@ static UINT32 MEMCALL memp_read32_slow(UINT32 address) {
 	UINT32 ret;
 
 	if ((address & 0x7fff) <= 0x8000 - 4) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-		{
-			UINT32 retValue;
-			if (ga1280a_memp_try_read32(address, &retValue)) return retValue;
-		}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1012,11 +978,6 @@ static UINT32 MEMCALL memp_read32_slow(UINT32 address) {
 			return(memvgaf_rd32(address));
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			return(LOADINTELDWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr)));
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 			//			TRACEOUT(("out of mem (read32): %x", address));
 			return(0xffffffff);
@@ -1159,9 +1120,6 @@ static PF_UINT32 MEMCALL memp_read32_codefetch_slow(UINT32 address) {
 }
 
 static void MEMCALL memp_write8_slow(UINT32 address, REG8 value) {
-#if defined(SUPPORT_WAB_GA1280A)
-	if (ga1280a_memp_try_write8(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 	if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 		UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1259,11 +1217,6 @@ static void MEMCALL memp_write8_slow(UINT32 address, REG8 value) {
 		memvgaf_wr8(address, value);
 	}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-	else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-		npdisp.mm_screenPtr[address - npdisp.mm_vramPhysicalAddr] = value;
-	}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 	else {
 		TRACEOUT(("out of mem (write8): %x", address));
 	}
@@ -1272,9 +1225,6 @@ static void MEMCALL memp_write8_slow(UINT32 address, REG8 value) {
 
 static void MEMCALL memp_write16_slow(UINT32 address, REG16 value) {
 	if ((address + 1) & 0x7fff) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-		if (ga1280a_memp_try_write16(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1372,11 +1322,6 @@ static void MEMCALL memp_write16_slow(UINT32 address, REG16 value) {
 			memvgaf_wr16(address, value);
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			STOREINTELWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr), value);
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 			TRACEOUT(("out of mem (write16): %x", address));
 		}
@@ -1390,9 +1335,6 @@ static void MEMCALL memp_write16_slow(UINT32 address, REG16 value) {
 
 static void MEMCALL memp_write32_slow(UINT32 address, UINT32 value) {
 	if ((address & 0x7fff) <= 0x8000 - 4) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-		if (ga1280a_memp_try_write32(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if (np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)) {
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1490,11 +1432,6 @@ static void MEMCALL memp_write32_slow(UINT32 address, UINT32 value) {
 			memvgaf_wr32(address, value);
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			STOREINTELDWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr), value);
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 			TRACEOUT(("out of mem (write32): %x", address));
 		}
@@ -1651,12 +1588,6 @@ REG8 MEMCALL memp_read8(UINT32 address) {
 		return(mem[address]);
 	}
 	else {
-#if defined(SUPPORT_WAB_GA1280A)
-		{
-			REG8 retValue;
-			if (ga1280a_memp_try_read8(address, &retValue)) return retValue;
-		}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1731,11 +1662,6 @@ REG8 MEMCALL memp_read8(UINT32 address) {
 			return(memvgaf_rd8(address));
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			return(npdisp.mm_screenPtr[address - npdisp.mm_vramPhysicalAddr]);
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 //			TRACEOUT(("out of mem (read8): %x", address));
 			return(0xff);
@@ -1774,12 +1700,6 @@ REG16 MEMCALL memp_read16(UINT32 address) {
 	}
 	else {
 		if ((address + 1) & 0x7fff) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-			{
-				REG16 retValue;
-				if (ga1280a_memp_try_read16(address, &retValue)) return retValue;
-			}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1854,11 +1774,6 @@ REG16 MEMCALL memp_read16(UINT32 address) {
 				return(memvgaf_rd16(address));
 			}
 	#endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-			else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-				return(LOADINTELWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr)));
-			}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 			else {
 	//			TRACEOUT(("out of mem (read16): %x", address));
 				return(0xffff);
@@ -1904,12 +1819,6 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 	}
 	else{
 		if ((address & 0x7fff) <= 0x8000 - 4) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-			{
-				UINT32 retValue;
-				if (ga1280a_memp_try_read32(address, &retValue)) return retValue;
-			}
-#endif
 #if defined(SUPPORT_CL_GD5430)
 			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -1984,11 +1893,6 @@ UINT32 MEMCALL memp_read32(UINT32 address) {
 				return(memvgaf_rd32(address));
 			}
 	#endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-			else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-				return(LOADINTELDWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr)));
-			}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 			else {
 	//			TRACEOUT(("out of mem (read32): %x", address));
 				return(0xffffffff);
@@ -2275,9 +2179,6 @@ void MEMCALL memp_write8(UINT32 address, REG8 value) {
 		mem[address] = (UINT8)value;
 	}
 	else {
-#if defined(SUPPORT_WAB_GA1280A)
-		if (ga1280a_memp_try_write8(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 		if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 			UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -2379,11 +2280,6 @@ void MEMCALL memp_write8(UINT32 address, REG8 value) {
 			memvgaf_wr8(address, value);
 		}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-		else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-			npdisp.mm_screenPtr[address - npdisp.mm_vramPhysicalAddr] = value;
-		}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 		else {
 			TRACEOUT(("out of mem (write8): %x", address));
 		}
@@ -2416,9 +2312,6 @@ void MEMCALL memp_write16(UINT32 address, REG16 value) {
 	}
 	else{
 		if ((address + 1) & 0x7fff) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-			if (ga1280a_memp_try_write16(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -2536,11 +2429,6 @@ void MEMCALL memp_write16(UINT32 address, REG16 value) {
 				memvgaf_wr16(address, value);
 			}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-			else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-				STOREINTELWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr), value);
-			}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 			else {
 				TRACEOUT(("out of mem (write16): %x", address));
 			}
@@ -2580,9 +2468,6 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 	}
 	else{
 		if ((address & 0x7fff) <= 0x8000 - 4) {			// non 32kb boundary
-#if defined(SUPPORT_WAB_GA1280A)
-			if (ga1280a_memp_try_write32(address, value)) return;
-#endif
 #if defined(SUPPORT_CL_GD5430)
 			if(np2clvga.enabled && cirrusvga_opaque && (cirrusvga_wab_46e8 & 0x08)){
 				UINT32 vramWndAddr = np2clvga.VRAMWindowAddr;
@@ -2677,11 +2562,6 @@ void MEMCALL memp_write32(UINT32 address, UINT32 value) {
 				memvgaf_wr32(address, value);
 			}
 #endif	// defined(SUPPORT_PC9821)
-#if defined(SUPPORT_WAB_NPDISP)
-			else if (npdisp.mm_vramPhysicalAddr && npdisp.mm_screenPtr && npdisp.mm_vramPhysicalAddr <= address && address < npdisp.mm_vramPhysicalAddr + npdisp.mm_screenSize) {
-				STOREINTELDWORD(npdisp.mm_screenPtr + (address - npdisp.mm_vramPhysicalAddr), value);
-			}
-#endif	// defined(SUPPORT_WAB_NPDISP)
 			else {
 				TRACEOUT(("out of mem (write32): %x", address));
 			}

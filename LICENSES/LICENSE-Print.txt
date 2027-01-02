@@ -1,5 +1,4 @@
-NP2 PR201 and ESC/P printer emulation (platform/win32/commng/print and
-platform/avalonia/Printing).
+NP2 PR201 and ESC/P printer emulation (platform/avalonia/Printing).
 
 Copyright (c) 2026 SimK
 All rights reserved.

@@ -1,12 +1,4 @@
---------------------------------------
-/src/video/wab/ga1280a.cpp
-/src/video/wab/ga1280adef.h
-/src/video/wab/ga1280a.h
-
-プリプロセッサ 
-SUPPORT_WAB_GA1280A
-を定義しない場合は除外
-
+Historical notice for the retired GA-1280A adapter.
 
 Copyright (c) 2026 neetan developer team.
 All rights reserved.
