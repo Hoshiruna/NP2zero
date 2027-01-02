@@ -88,11 +88,7 @@ iniwrsetargu32(char *work, int size, INITBL *ini)
 	ptr = (uint32_t *)(ini->value);
 	arg = ini->arg;
 	for (i = 0; i < arg; i++) {
-		if(i + 1 >= arg) {
-			snprintf(tmp, sizeof(tmp), "%d", ptr[i]);
-		} else {
-			snprintf(tmp, sizeof(tmp), "%d,", ptr[i]);
-		}
+		snprintf(tmp, sizeof(tmp), "%u%s", (unsigned)ptr[i], i + 1 == arg ? "" : ",");
 		milstr_ncat(work, tmp, size);
 	}
 }
@@ -293,6 +289,16 @@ inireadcb(void *arg, const OEMCHAR *para, const OEMCHAR *key, const OEMCHAR *dat
 				*((UINT32 *)p->value) = (UINT32)milstr_solveINT(data);
 				break;
 
+			case INITYPE_SINT64: {
+				char* end;
+				SINT64 offset = SDL_strtoll(data, &end, 10);
+				/* The PC-98 calendar has a 100-year range. */
+				if(end != data && !*end && offset >= -3162240000LL && offset <= 3162240000LL) {
+					*((SINT64*)p->value) = offset;
+				}
+				break;
+			}
+
 			case INITYPE_HEX8:
 				*((UINT8 *)p->value) = (UINT8)milstr_solveHEX(data);
 				break;
@@ -484,7 +490,7 @@ ini_write(const OEMCHAR *path, const OEMCHAR *title, const INITBL *tbl, UINT cou
 				break;
 
 			case INITYPE_SINT64:
-				OEMSNPRINTF(work, sizeof(work), str_d, *((SINT64 *)p->value));
+				SDL_snprintf(work, sizeof(work), "%lld", (long long)*((SINT64*)p->value));
 				break;
 
 			case INITYPE_UINT8:
@@ -583,7 +589,7 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("biospath"), INIRO_STR,		np2cfg.biospath,	MAX_PATH},
 #if defined(SUPPORT_HOSTDRV)
 	{OEMTEXT("use_hdrv"), INITYPE_BOOL,	&np2cfg.hdrvenable,	0},
-	{OEMTEXT("hdrvroot"), INITYPE_STR,	&np2cfg.hdrvroot,	MAX_PATH},
+	{OEMTEXT("hdrvroot"), INITYPE_STR,	np2cfg.hdrvroot,	MAX_PATH},
 	{OEMTEXT("hdrv_acc"), INITYPE_UINT8,	&np2cfg.hdrvacc,	0},
 #endif
 #if defined(SUPPORT_HOSTDRVNT)
@@ -604,6 +610,13 @@ static const INITBL iniitem[] = {
 #endif
 	{OEMTEXT("ITF_WORK"), INIRO_BOOL,	&np2cfg.ITF_WORK,	0},
 
+#if defined(NP2_HOST_SHARED)
+	{OEMTEXT("SVFDFILE"), INITYPE_BOOL,	&np2cfg.savefddfile,	0},
+	{OEMTEXT("FDD1FILE"), INITYPE_STR,	np2cfg.fddfile[0],	MAX_PATH},
+	{OEMTEXT("FDD2FILE"), INITYPE_STR,	np2cfg.fddfile[1],	MAX_PATH},
+	{OEMTEXT("FDD3FILE"), INITYPE_STR, np2cfg.fddfile[2], MAX_PATH},
+	{OEMTEXT("FDD4FILE"), INITYPE_STR, np2cfg.fddfile[3], MAX_PATH},
+#endif
 	{OEMTEXT("HDD1FILE"), INITYPE_STR,	np2cfg.sasihdd[0],	MAX_PATH},
 	{OEMTEXT("HDD2FILE"), INITYPE_STR,	np2cfg.sasihdd[1],	MAX_PATH},
 #if defined(SUPPORT_SCSI)
@@ -615,12 +628,19 @@ static const INITBL iniitem[] = {
 #if defined(SUPPORT_IDEIO)
 	{OEMTEXT("HDD3FILE"), INIRO_STR,	np2cfg.sasihdd[2],	MAX_PATH},
 	{OEMTEXT("HDD4FILE"), INIRO_STR,	np2cfg.sasihdd[3],	MAX_PATH},
+#if defined(NP2_HOST_SHARED)
+	{OEMTEXT("CD1_FILE"), INITYPE_STR,	np2cfg.idecd[0],	MAX_PATH},
+	{OEMTEXT("CD2_FILE"), INITYPE_STR,	np2cfg.idecd[1],	MAX_PATH},
+	{OEMTEXT("CD3_FILE"), INITYPE_STR,	np2cfg.idecd[2],	MAX_PATH},
+	{OEMTEXT("CD4_FILE"), INITYPE_STR,	np2cfg.idecd[3],	MAX_PATH},
+#endif
 	{OEMTEXT("IDE1TYPE"), INIRO_UINT8,	&np2cfg.idetype[0],	0},
 	{OEMTEXT("IDE2TYPE"), INIRO_UINT8,	&np2cfg.idetype[1],	0},
 	{OEMTEXT("IDE3TYPE"), INIRO_UINT8,	&np2cfg.idetype[2],	0},
 	{OEMTEXT("IDE4TYPE"), INIRO_UINT8,	&np2cfg.idetype[3],	0},
 	{OEMTEXT("IDE_BIOS"), INIRO_BOOL,	&np2cfg.idebios,	0},
 	{OEMTEXT("AIDEBIOS"), INIRO_BOOL,	&np2cfg.autoidebios,	0},
+	{OEMTEXT("USECDECC"), INIRO_BOOL,	&np2cfg.usecdecc,	0},
 	{OEMTEXT("IDERWAIT"), INITYPE_UINT32,	&np2cfg.iderwait,	0},
 	{OEMTEXT("IDEWWAIT"), INITYPE_UINT32,	&np2cfg.idewwait,	0},
 	{OEMTEXT("IDEMWAIT"), INITYPE_UINT32,	&np2cfg.idemwait,	0},
@@ -719,12 +739,12 @@ static const INITBL iniitem[] = {
 
 #if defined(SUPPORT_BMS)
 	{OEMTEXT("Use_BMS_"), INITYPE_BOOL,	&bmsiocfg.enabled,	0},
-	{OEMTEXT("BMS_Port"), INIROAND_HEX32,	&bmsiocfg.port,		0},
-	{OEMTEXT("BMS_Size"), INIMAX_UINT8,	&bmsiocfg.numbanks,	256},
+	{OEMTEXT("BMS_Port"), INITYPE_HEX16,	&bmsiocfg.port,		0},
+	{OEMTEXT("BMS_Size"), INIMAX_UINT8,	&bmsiocfg.numbanks,	255},
 #endif
 
 #if defined(SUPPORT_NET)
-	{OEMTEXT("NP2NETTAP"), INITYPE_STR,	&np2cfg.np2nettap,	0},
+	{OEMTEXT("NP2NETTAP"), INITYPE_STR,	np2cfg.np2nettap,	sizeof(np2cfg.np2nettap)},
 	{OEMTEXT("NP2NETPMM"), INITYPE_BOOL,	&np2cfg.np2netpmm,	0},
 #endif
 #if defined(SUPPORT_LGY98)
@@ -770,6 +790,12 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("WINNTFIX"), INITYPE_BOOL,	&np2cfg.winntfix,	0},
 
 	{OEMTEXT("SYSIOMSK"), INITYPE_HEX16,	&np2cfg.sysiomsk,	0},
+	{OEMTEXT("MODELNUM"), INITYPE_HEX8,	&np2cfg.modelnum,	0},
+	{OEMTEXT("USE_BIOS"), INITYPE_BOOL,	&np2cfg.usebios,	0},
+	{OEMTEXT("BIOSIOEM"), INITYPE_BOOL,	&np2cfg.biosioemu,	0},
+	{OEMTEXT("GDCWOVRG"), INITYPE_BOOL,	&np2cfg.gdcwovrg,	0},
+	{OEMTEXT("USEPEGCP"), INITYPE_BOOL,	&np2cfg.usepegcplane,	0},
+	{OEMTEXT("CDDTSKIP"), INITYPE_BOOL,	&np2cfg.cddtskip,	0},
 
 	{OEMTEXT("MEMCHKMX"), INITYPE_UINT8,	&np2cfg.memchkmx,	0},
 	{OEMTEXT("SBEEPLEN"), INITYPE_UINT8,	&np2cfg.sbeeplen,	0},
@@ -784,6 +810,7 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("cpu_bran"), INIRO_STR,		np2cfg.cpu_brandstring_o, 63},
 	{OEMTEXT("cpu_brid"), INITYPE_HEX32,	&np2cfg.cpu_brandid,	0},
 	{OEMTEXT("cpu_fecx"), INITYPE_HEX32,	&np2cfg.cpu_feature_ecx,	0},
+	{OEMTEXT("cpu_fxcx"), INITYPE_HEX32,	&np2cfg.cpu_feature_ex_ecx,	0},
 	{OEMTEXT("cpu_eflg"), INITYPE_HEX32,	&np2cfg.cpu_eflags_mask,	0},
 
 	{OEMTEXT("FPU_TYPE"), INITYPE_UINT8,	&np2cfg.fpu_type,	0},
@@ -816,6 +843,24 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("SLOWMOUS"), INIRO_BOOL,	&np2cfg.slowmous,	0},
 
 	{OEMTEXT("keyboard"), INITYPE_KB,	&np2oscfg.KEYBOARD,	0},
+	{OEMTEXT("KEY_MODE"), INITYPE_UINT8,	&np2cfg.KEY_MODE,	0},
+	{OEMTEXT("XSHIFT"), INITYPE_UINT8,	&np2cfg.XSHIFT,		0},
+	{OEMTEXT("usenlock"), INITYPE_BOOL,	&np2oscfg.usenumlock,	0},
+	{OEMTEXT("F12_COPY"), INITYPE_UINT8,	&np2oscfg.f12copy,	0},
+#if defined(NP2_HOST_SHARED)
+	{OEMTEXT("SYSKHOOK"), INITYPE_BOOL, &np2oscfg.syskhook, 0},
+#if defined(_WIN32)
+	{OEMTEXT("RAWMOUSE"), INITYPE_BOOL, &np2oscfg.rawmouse, 0},
+#endif
+	{OEMTEXT("shortcut"), INITYPE_HEX8, &np2oscfg.shortcut, 0},
+	{OEMTEXT("DRAGDROP"), INITYPE_BOOL, &np2oscfg.dragdrop, 0},
+	{OEMTEXT("knjpaste"), INITYPE_UINT8, &np2oscfg.knjpaste, 0},
+#endif
+	{OEMTEXT("MOUSEMUL"), INITYPE_SINT16,	&np2oscfg.mousemul,	0},
+	{OEMTEXT("MOUSEDIV"), INITYPE_SINT16,	&np2oscfg.mousediv,	0},
+	{OEMTEXT("MOUSE_NC"), INITYPE_BOOL,	&np2oscfg.mouse_nc,	0},
+	{OEMTEXT("WHEELACT"), INITYPE_UINT8,	&np2oscfg.wheelact,	0},
+	{OEMTEXT("WHEELAC2"), INITYPE_UINT8,	&np2oscfg.wheelac2,	0},
 	{OEMTEXT("Joystick"), INITYPE_BOOL,	&np2oscfg.JOYPAD1,	0},
 	{OEMTEXT("Joy1_btn"), INITYPE_ARGH8,	np2oscfg.JOY1BTN,	JOY_NBUTTON},
 	{OEMTEXT("Joy1_dev"), INITYPE_STR,	&np2oscfg.JOYDEV[0],	MAX_PATH},
@@ -840,7 +885,7 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("smpuBdef"), INITYPE_STR,	np2oscfg.smpuB.def,	MAX_PATH},
 #endif
 
-	{OEMTEXT("com1port"), INIMAX_UINT8,	&np2oscfg.com[0].port,	COMPORT_NONE},
+	{OEMTEXT("com1port"), INIMAX_UINT8,	&np2oscfg.com[0].port,	COMPORT_MIDI},
 	{OEMTEXT("com1dir"),  INITYPE_BOOL,	&np2oscfg.com[0].direct,	1},
 	{OEMTEXT("com1para"), INITYPE_UINT8,	&np2oscfg.com[0].param,	0},
 	{OEMTEXT("com1_bps"), INITYPE_UINT32,	&np2oscfg.com[0].speed,	0},
@@ -848,7 +893,7 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("com1mmdl"), INITYPE_STR,	np2oscfg.com[0].mdl,	64},
 	{OEMTEXT("com1mdef"), INITYPE_STR,	np2oscfg.com[0].def,	MAX_PATH},
 
-	{OEMTEXT("com2port"), INIMAX_UINT8,	&np2oscfg.com[1].port,	COMPORT_NONE},
+	{OEMTEXT("com2port"), INIMAX_UINT8,	&np2oscfg.com[1].port,	COMPORT_MIDI},
 	{OEMTEXT("com2dir"),  INITYPE_BOOL,	&np2oscfg.com[1].direct,	1},
 	{OEMTEXT("com2para"), INITYPE_UINT8,	&np2oscfg.com[1].param,	0},
 	{OEMTEXT("com2_bps"), INITYPE_UINT32,	&np2oscfg.com[1].speed,	0},
@@ -856,7 +901,7 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("com2mmdl"), INITYPE_STR,	np2oscfg.com[1].mdl,	64},
 	{OEMTEXT("com2mdef"), INITYPE_STR,	np2oscfg.com[1].def,	MAX_PATH},
 
-	{OEMTEXT("com3port"), INIMAX_UINT8,	&np2oscfg.com[2].port,	COMPORT_NONE},
+	{OEMTEXT("com3port"), INIMAX_UINT8,	&np2oscfg.com[2].port,	COMPORT_MIDI},
 	{OEMTEXT("com3dir"),  INITYPE_BOOL,	&np2oscfg.com[2].direct,	1},
 	{OEMTEXT("com3para"), INITYPE_UINT8,	&np2oscfg.com[2].param,	0},
 	{OEMTEXT("com3_bps"), INITYPE_UINT32,	&np2oscfg.com[2].speed,	0},
@@ -891,7 +936,31 @@ static const INITBL iniitem[] = {
 	{OEMTEXT("Rotation"), INITYPE_UINT8, &np2oscfg.rotation, 0},
 	{OEMTEXT("s_NOWAIT"), INITYPE_BOOL,		&np2oscfg.NOWAIT,		0},
 	{OEMTEXT("SkpFrame"), INITYPE_UINT8,		&np2oscfg.DRAW_SKIP,	0},
+	{OEMTEXT("DspClock"), INITYPE_UINT8, &np2oscfg.DISPCLK, 0},
+	{OEMTEXT("CPUSTABF"), INITYPE_UINT16, &np2oscfg.cpustabf, 0},
 	{OEMTEXT("jast_snd"), INITYPE_BOOL,	&np2oscfg.jastsnd,	0},
+#if defined(NP2_HOST_SHARED)
+	{OEMTEXT("PRNCAP"), INITYPE_BOOL, &np2oscfg.printer, 0},
+	{OEMTEXT("backgrnd"), INITYPE_UINT8, &np2oscfg.background, 0},
+	{OEMTEXT("thickfrm"), INITYPE_BOOL, &np2oscfg.thickframe, 0},
+	{OEMTEXT("SVSCRMUL"), INITYPE_BOOL, &np2oscfg.svscrmul, 0},
+	{OEMTEXT("SCRN_MUL"), INITYPE_UINT8, &np2oscfg.scrn_mul, 0},
+	{OEMTEXT("WinWidth"), INITYPE_UINT16, &np2oscfg.winwidth, 0},
+	{OEMTEXT("WinHeight"), INITYPE_UINT16, &np2oscfg.winheight, 0},
+	{OEMTEXT("WindposX"), INITYPE_SINT32, &np2oscfg.winx, 0},
+	{OEMTEXT("WindposY"), INITYPE_SINT32, &np2oscfg.winy, 0},
+	{OEMTEXT("SVWINPOS"), INITYPE_BOOL, &np2oscfg.save_position, 0},
+	{OEMTEXT("Win_Snap"), INITYPE_BOOL, &np2oscfg.winsnap, 0},
+	{OEMTEXT("windtype"), INITYPE_UINT8, &np2oscfg.wintype, 0},
+	{OEMTEXT("TopMost"), INITYPE_BOOL, &np2oscfg.topmost, 0},
+	{OEMTEXT("toolwind"), INITYPE_BOOL, &np2oscfg.toolwin, 0},
+	{OEMTEXT("keydispl"), INITYPE_BOOL, &np2oscfg.keydisp, 0},
+	{OEMTEXT("skbdwind"), INITYPE_BOOL, &np2oscfg.skbdwin, 0},
+#if defined(CPUCORE_IA32) && defined(SUPPORT_MEMDBG32)
+	{OEMTEXT("mdbgwind"), INITYPE_BOOL, &np2oscfg.mdbgwin, 0},
+#endif
+	{OEMTEXT("keydmode"), INITYPE_UINT8, &np2oscfg.keydmode, 0},
+#endif
 
 #if defined(SUPPORT_VIDEOFILTER)
 	{OEMTEXT("vf1_enable"), INITYPE_BOOL,   &np2cfg.vf1_enable,        0},
@@ -970,13 +1039,66 @@ read_iniread_flag(const INITBL *p)
 void initload(void) {
 	OEMCHAR path[MAX_PATH];
 
+#if defined(SUPPORT_BMS)
+	/* Bank memory lives outside NP2CFG. Reset it when switching machines. */
+	static const _BMSIOCFG bank_defaults = { FALSE, 0xec, 0xffff, 16 };
+	bmsiocfg = bank_defaults;
+#endif
+	np2oscfg.shortcut = 3;
+	np2oscfg.thickframe = 1;
+	np2oscfg.scrn_mul = 8;
+	/* Win32 uses CW_USEDEFAULT for a window with no saved position. */
+	np2oscfg.winx = np2oscfg.winy = INT32_MIN;
+	np2oscfg.save_position = 1;
 	memset(iniread_flag, 0, sizeof(iniread_flag));
 	initgetfile(path, NELEMENTS(path));
 	fprintf(stderr, OEMTEXT("Loading %s from %s\n"), inifile, path);
 //	TRACEOUT(OEMTEXT("Loading %s from %s", inifile, path));
 	ini_read(path, ini_title, iniitem, INIITEMS);
+#if defined(SUPPORT_VIDEOFILTER)
+	/* The core iterates these counts directly over the fixed profile arrays. */
+	np2cfg.vf1_pcount = MIN(MAX(np2cfg.vf1_pcount, 1), NELEMENTS(np2cfg.vf1_profile));
+	if(np2cfg.vf1_pno >= np2cfg.vf1_pcount) {
+		np2cfg.vf1_pno = 0;
+	}
+	for(unsigned i = 0; i < NELEMENTS(np2cfg.vf1_profile); ++i) {
+		uint8_t* profile = np2cfg.vf1_profile[i];
+		profile[0] = MIN(profile[0], NELEMENTS(np2cfg.vf1_param[i]));
+		if(profile[1] >= profile[0]) {
+			profile[1] = 0;
+		}
+	}
+#endif
+	np2oscfg.background &= 3;
+	if(np2oscfg.wintype > 2) {
+		np2oscfg.wintype = 0;
+	}
+	if(!np2oscfg.scrn_mul) {
+		np2oscfg.scrn_mul = 8;
+	}
 	if (np2oscfg.rotation > 2)
 		np2oscfg.rotation = 0;
+	if(np2cfg.KEY_MODE > 3) {
+		np2cfg.KEY_MODE = 0;
+	}
+	if(np2oscfg.f12copy > NP2_F12_NONE) {
+		np2oscfg.f12copy = NP2_F12_NONE;
+	}
+	if(np2oscfg.knjpaste > 2) {
+		np2oscfg.knjpaste = 0;
+	}
+	if(np2oscfg.wheelact > 4) {
+		np2oscfg.wheelact = 0;
+	}
+	if(np2oscfg.wheelac2 > 4) {
+		np2oscfg.wheelac2 = 0;
+	}
+	if(np2oscfg.mousemul <= 0) {
+		np2oscfg.mousemul = 1;
+	}
+	if(np2oscfg.mousediv <= 0) {
+		np2oscfg.mousediv = 1;
+	}
 	np2cfg.vol_master = MIN(np2cfg.vol_master, 100);
 	np2cfg.MOTORVOL = MIN(np2cfg.MOTORVOL, 100);
 	np2cfg.fddSndVol = MIN(np2cfg.fddSndVol, 200);
@@ -1011,11 +1133,294 @@ static void visit_number(NP2HostVisitor visit, const char *key, unsigned value) 
 	visit(key, text);
 }
 
+static void visit_system_settings(NP2HostVisitor visit)
+{
+	/* Use the same oscillator selection as pccore_set, before the guest starts. */
+	UINT base = np2cfg.baseclock >= (PCBASECLOCK25 + PCBASECLOCK20) / 2 ? PCBASECLOCK25 : PCBASECLOCK20;
+	visit_number(visit, "clk_base", base);
+	visit_number(visit, "base_clock_20", PCBASECLOCK20);
+	visit_number(visit, "base_clock_25", PCBASECLOCK25);
+	visit_number(visit, "clk_mult", MIN(MAX(np2cfg.multiple, 1U), CPU_MULTIPLE_MAX));
+	visit_number(visit, "multiplier_limit", CPU_MULTIPLE_MAX);
+	visit_number(visit, "CPUSPEED", MAX(np2cfg.emuspeed, 1U));
+	visit_number(visit, "CPUSTABF", np2oscfg.cpustabf);
+	visit("ITF_WORK", np2cfg.ITF_WORK ? str_true : str_false);
+	visit("USE_BIOS", np2cfg.usebios ? str_true : str_false);
+	visit("BIOSIOEM", np2cfg.biosioemu ? str_true : str_false);
+	visit("USERAM_D", np2cfg.useram_d ? str_true : str_false);
+#if defined(SUPPORT_BMS)
+	char port[5];
+	SDL_snprintf(port, sizeof(port), "%04x", (unsigned)bmsiocfg.port);
+	visit("Use_BMS_", bmsiocfg.enabled ? str_true : str_false);
+	visit("BMS_Port", port);
+	visit_number(visit, "BMS_Size", bmsiocfg.numbanks);
+#endif
+#if defined(SUPPORT_FAST_MEMORYCHECK)
+	visit_number(visit, "memckspd", np2cfg.memcheckspeed);
+#endif
+	visit("FDDRIVE3", (np2cfg.fddequip & 4) ? str_true : str_false);
+	visit("FDDRIVE4", (np2cfg.fddequip & 8) ? str_true : str_false);
+	visit_number(visit, "DspClock", np2oscfg.DISPCLK & 3);
+#if defined(SUPPORT_ASYNC_CPU)
+	visit("ASYNCCPU", np2cfg.asynccpu ? str_true : str_false);
+	visit_number(visit, "ASYNCLVL", MIN(np2cfg.asynclvl, 100));
+#endif
+	visit("calendar", np2cfg.calendar ? str_true : str_false);
+	char offset[32];
+	SDL_snprintf(offset, sizeof(offset), "%lld", (long long)np2cfg.cal_vofs);
+	visit("CAL_VOFS", offset);
+
+#if defined(CPUCORE_IA32)
+	UINT memory_limit = MEMORY_MAXSIZE;
+#else
+	UINT memory_limit = 13;
+#endif
+	if(np2cfg.dipsw[2] & 0x80) {
+		memory_limit = 0; /* V30 mode uses conventional memory only. */
+	}
+	visit_number(visit, "memory_limit", memory_limit);
+	visit_number(visit, "ExMemory", MIN(np2cfg.EXTMEM, memory_limit));
+
+	UINT modes = 0;
+#if defined(CPUCORE_IA32) && defined(USE_FPU)
+	#if defined(SUPPORT_FPU_SOFTFLOAT) || defined(SUPPORT_FPU_SOFTFLOAT3)
+	modes |= 1U << FPU_TYPE_SOFTFLOAT;
+	#endif
+	#if defined(SUPPORT_FPU_DOSBOX)
+	modes |= 1U << FPU_TYPE_DOSBOX;
+	#endif
+	#if defined(SUPPORT_FPU_DOSBOX2)
+	modes |= 1U << FPU_TYPE_DOSBOX2;
+	#endif
+#endif
+	visit_number(visit, "fpu_modes", modes);
+	visit_number(visit, "FPU_TYPE", np2cfg.fpu_type);
+#if defined(SUPPORT_PCI)
+	visit("USE98PCI", np2cfg.usepci ? str_true : str_false);
+	visit("P_BIOS32", np2cfg.pci_bios32 ? str_true : str_false);
+#endif
+}
+
+static void visit_coordinate(NP2HostVisitor visit, const char* key, SINT32 value)
+{
+	char text[16];
+	SDL_snprintf(text, sizeof(text), "%d", (int)value);
+	visit(key, text);
+}
+
+#if defined(SUPPORT_VIDEOFILTER)
+static void visit_filters(NP2HostVisitor visit)
+{
+	char key[20], values[96];
+	visit("vf1_enable", np2cfg.vf1_enable ? str_true : str_false);
+	visit_number(visit, "vf1_pcount", np2cfg.vf1_pcount);
+	visit_number(visit, "vf1_pno", np2cfg.vf1_pno);
+	for(unsigned i = 0; i < NELEMENTS(np2cfg.vf1_profile); ++i) {
+		SDL_snprintf(key, sizeof(key), "vf1_p%u_fc", i);
+		visit_number(visit, key, np2cfg.vf1_profile[i][0]);
+		SDL_snprintf(key, sizeof(key), "vf1_p%u_fno", i);
+		visit_number(visit, key, np2cfg.vf1_profile[i][1]);
+		for(unsigned j = 0; j < NELEMENTS(np2cfg.vf1_param[i]); ++j) {
+			const uint32_t* row = np2cfg.vf1_param[i][j];
+			SDL_snprintf(key, sizeof(key), "vf1_p%u_p%u", i, j);
+			SDL_snprintf(values, sizeof(values), "%u,%u,%u,%u,%u,%u,%u,%u", row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7]);
+			visit(key, values);
+		}
+	}
+}
+#endif
+
+static void visit_screen_settings(NP2HostVisitor visit)
+{
+#if defined(SUPPORT_VIDEOFILTER)
+	visit_filters(visit);
+#endif
+	char waits[sizeof(np2cfg.wait) * 3];
+	visit("Fullscreen", np2oscfg.fullscreen ? str_true : str_false);
+	visit_number(visit, "Rotation", np2oscfg.rotation);
+	visit_number(visit, "backgrnd", np2oscfg.background);
+	visit("thickfrm", np2oscfg.thickframe ? str_true : str_false);
+	visit("SVSCRMUL", np2oscfg.svscrmul ? str_true : str_false);
+	visit_number(visit, "SCRN_MUL", np2oscfg.scrn_mul);
+	visit_number(visit, "WinWidth", np2oscfg.winwidth);
+	visit_number(visit, "WinHeight", np2oscfg.winheight);
+	visit_coordinate(visit, "WindposX", np2oscfg.winx);
+	visit_coordinate(visit, "WindposY", np2oscfg.winy);
+	visit("SVWINPOS", np2oscfg.save_position ? str_true : str_false);
+	visit("Win_Snap", np2oscfg.winsnap ? str_true : str_false);
+	visit_number(visit, "windtype", np2oscfg.wintype);
+	visit("TopMost", np2oscfg.topmost ? str_true : str_false);
+	visit("toolwind", np2oscfg.toolwin ? str_true : str_false);
+	visit("keydispl", np2oscfg.keydisp ? str_true : str_false);
+	visit("skbdwind", np2oscfg.skbdwin ? str_true : str_false);
+#if defined(CPUCORE_IA32) && defined(SUPPORT_MEMDBG32)
+	visit("mdbgwind", np2oscfg.mdbgwin ? str_true : str_false);
+#endif
+	visit_number(visit, "keydmode", np2oscfg.keydmode == 128 ? 128 : 0);
+	visit_number(visit, "SkpFrame", np2oscfg.DRAW_SKIP);
+	visit("s_NOWAIT", np2oscfg.NOWAIT ? str_true : str_false);
+	visit("DispSync", np2cfg.DISPSYNC ? str_true : str_false);
+	visit("Real_Pal", np2cfg.RASTER ? str_true : str_false);
+	visit_number(visit, "RPal_tim", MIN(np2cfg.realpal, 64));
+	visit_number(visit, "LCD_MODE", np2cfg.LCD_MODE & 3);
+	visit("skipline", np2cfg.skipline ? str_true : str_false);
+	visit_number(visit, "skplight", MIN(np2cfg.skiplight, 255));
+	visit("uPD72020", np2cfg.uPD72020 ? str_true : str_false);
+	visit_number(visit, "GRCG_EGC", np2cfg.grcg & 3);
+	visit("color16b", np2cfg.color16 ? str_true : str_false);
+	visit("GDCWOVRG", np2cfg.gdcwovrg ? str_true : str_false);
+#if defined(SUPPORT_PEGC)
+	visit("USEPEGCP", np2cfg.usepegcplane ? str_true : str_false);
+#endif
+	iniwrsetarg8(waits, sizeof(waits), np2cfg.wait, NELEMENTS(np2cfg.wait));
+	visit("VRAMwait", waits);
+#if defined(SUPPORT_WAB)
+	visit_number(visit, "WAB_ANSW", np2cfg.wabasw);
+#endif
+#if defined(SUPPORT_CL_GD5430)
+	visit("USE_CLGD", np2cfg.usegd5430 ? str_true : str_false);
+	visit_number(visit, "CLGDTYPE", np2cfg.gd5430type);
+	visit("CLGDFCUR", np2cfg.gd5430fakecur ? str_true : str_false);
+#endif
+}
+
+static void visit_audio_settings(NP2HostVisitor visit)
+{
+	char board[3];
+	SDL_snprintf(board, sizeof(board), "%02x", (unsigned)np2cfg.SOUND_SW);
+	visit("SNDboard", board);
+#if defined(SUPPORT_SOUND_SB16)
+	visit("sound_sb16", str_true);
+#else
+	visit("sound_sb16", str_false);
+#endif
+#if defined(SUPPORT_PX)
+	visit("sound_px", str_true);
+#else
+	visit("sound_px", str_false);
+#endif
+	visit_number(visit, "BEEP_vol", np2cfg.BEEP_VOL);
+	visit("NBEEPOFS", np2cfg.nbeepofs ? str_true : str_false);
+	visit_number(visit, "volume_F", np2cfg.vol_fm);
+	visit_number(visit, "volume_S", np2cfg.vol_ssg);
+	visit_number(visit, "volume_A", np2cfg.vol_adpcm);
+	visit_number(visit, "volume_P", np2cfg.vol_pcm);
+	visit_number(visit, "volume_R", np2cfg.vol_rhythm);
+	visit_number(visit, "DAVOLUME", np2cfg.davolume);
+}
+
+static void visit_input_settings(NP2HostVisitor visit)
+{
+	visit("keyboard", np2oscfg.KEYBOARD == KEY_KEY101 ? "101" : "106");
+	visit_number(visit, "KEY_MODE", np2cfg.KEY_MODE);
+	visit("keyrepeat_enable", np2cfg.keyrepeat_enable ? str_true : str_false);
+	visit_number(visit, "keyrepeat_delay", np2cfg.keyrepeat_delay);
+	visit_number(visit, "keyrepeat_interval", np2cfg.keyrepeat_interval);
+	visit_number(visit, "XSHIFT", np2cfg.XSHIFT);
+	visit("usenlock", np2oscfg.usenumlock ? str_true : str_false);
+	visit("xrollkey", np2oscfg.xrollkey ? str_true : str_false);
+	visit_number(visit, "F12_COPY", np2oscfg.f12copy);
+	visit("SYSKHOOK", np2oscfg.syskhook ? str_true : str_false);
+#if defined(_WIN32)
+	visit("RAWMOUSE", np2oscfg.rawmouse ? str_true : str_false);
+#endif
+	char shortcut[3];
+	SDL_snprintf(shortcut, sizeof(shortcut), "%02x", (unsigned)np2oscfg.shortcut);
+	visit("shortcut", shortcut);
+	visit("DRAGDROP", np2oscfg.dragdrop ? str_true : str_false);
+	visit_number(visit, "knjpaste", np2oscfg.knjpaste);
+	visit_number(visit, "MOUSEMUL", np2oscfg.mousemul);
+	visit_number(visit, "MOUSEDIV", np2oscfg.mousediv);
+	visit("MOUSE_NC", np2oscfg.mouse_nc ? str_true : str_false);
+	visit("SLOWMOUS", np2cfg.slowmous ? str_true : str_false);
+	visit("btn_MODE", np2cfg.BTN_MODE ? str_true : str_false);
+	visit("btnRAPID", np2cfg.BTN_RAPID ? str_true : str_false);
+	visit("MS_RAPID", np2cfg.MOUSERAPID ? str_true : str_false);
+	visit_number(visit, "WHEELACT", np2oscfg.wheelact);
+	visit_number(visit, "WHEELAC2", np2oscfg.wheelac2);
+}
+
+static void visit_midi_settings(NP2HostVisitor visit)
+{
+	char switches[3];
+	visit("USEMPU98", np2cfg.mpuenable ? str_true : str_false);
+	SDL_snprintf(switches, sizeof(switches), "%02x", (unsigned)np2cfg.mpuopt);
+	visit("optMPU98", switches);
+	visit("optMPUAT", np2cfg.mpu_at ? str_true : str_false);
+	visit_number(visit, "mpu98port", np2oscfg.mpu.port);
+	visit("mpu98map", np2oscfg.mpu.mout);
+	visit("mpu98min", np2oscfg.mpu.min);
+	visit("mpu98mdl", np2oscfg.mpu.mdl);
+#if defined(SUPPORT_SMPU98)
+	visit("USE_SMPU", np2cfg.smpuenable ? str_true : str_false);
+	SDL_snprintf(switches, sizeof(switches), "%02x", (unsigned)np2cfg.smpuopt);
+	visit("opt_SMPU", switches);
+	visit("SMPUMUTB", np2cfg.smpumuteB ? str_true : str_false);
+	visit("smpuAmap", np2oscfg.smpuA.mout);
+	visit("smpuAmin", np2oscfg.smpuA.min);
+	visit("smpuAmdl", np2oscfg.smpuA.mdl);
+	visit("smpuBmap", np2oscfg.smpuB.mout);
+	visit("smpuBmin", np2oscfg.smpuB.min);
+	visit("smpuBmdl", np2oscfg.smpuB.mdl);
+#endif
+}
+
+static void visit_port_settings(NP2HostVisitor visit)
+{
+	visit("jast_snd", np2oscfg.jastsnd ? str_true : str_false);
+	visit("PRNCAP", np2oscfg.printer ? str_true : str_false);
+#if defined(SUPPORT_PC9861K)
+	visit("pc9861_e", np2cfg.pc9861enable ? str_true : str_false);
+#endif
+	for(unsigned i = 0; i < MAX_SERIAL_PORT_NUM; ++i) {
+		const COMCFG* cfg = &np2oscfg.com[i];
+		char key[16];
+		SDL_snprintf(key, sizeof(key), "com%uport", i + 1);
+		visit_number(visit, key, cfg->port);
+		SDL_snprintf(key, sizeof(key), "com%ummap", i + 1);
+		visit(key, cfg->mout);
+		SDL_snprintf(key, sizeof(key), "com%udir", i + 1);
+		visit(key, cfg->direct ? str_true : str_false);
+		SDL_snprintf(key, sizeof(key), "com%u_bps", i + 1);
+		visit_number(visit, key, cfg->speed);
+	}
+}
+
 void np2_sdl_visit_settings(NP2HostVisitor visit) {
 	char mapping[32];
 	visit("path", modulefile);
 	visit("section", ini_title);
+	visit_number(visit, "path_capacity", sizeof(modulefile));
+	visit("fontfile", np2cfg.fontfile);
+	visit("biospath", np2cfg.biospath);
+#if defined(SUPPORT_RESUME)
+	visit("e_resume", np2oscfg.resume ? str_true : str_false);
+#endif
+#if defined(SUPPORT_STATSAVE)
+	visit("STATSAVE", np2cfg.statsave ? str_true : str_false);
+#endif
 	visit_number(visit, "device_capacity", sizeof(np2oscfg.sound_device));
+	visit_system_settings(visit);
+	visit_screen_settings(visit);
+	visit_audio_settings(visit);
+	visit_input_settings(visit);
+	visit_midi_settings(visit);
+	visit_port_settings(visit);
+#if defined(SUPPORT_HOSTDRV)
+	visit("use_hdrv", np2cfg.hdrvenable ? str_true : str_false);
+	visit("hdrvroot", np2cfg.hdrvroot);
+	visit_number(visit, "hdrv_acc", np2cfg.hdrvacc);
+#endif
+#if defined(SUPPORT_NET) && defined(SUPPORT_LGY98)
+	visit("USELGY98", np2cfg.uselgy98 ? str_true : str_false);
+	visit_number(visit, "LGY98_IO", np2cfg.lgy98io);
+	visit_number(visit, "LGY98IRQ", np2cfg.lgy98irq);
+	iniwrsetarg8(mapping, sizeof(mapping), np2cfg.lgy98mac, sizeof(np2cfg.lgy98mac));
+	visit("LGY98MAC", mapping);
+	#if defined(_WINDOWS)
+	visit("NP2NETTAP", np2cfg.np2nettap);
+	#endif
+#endif
 	visit("sounddrv", snddrv_num2drv(np2oscfg.snddrv));
 	visit("snddev_n", np2oscfg.sound_device);
 	visit_number(visit, "volume_M", np2cfg.vol_master);
@@ -1023,10 +1428,18 @@ void np2_sdl_visit_settings(NP2HostVisitor visit) {
 	visit_number(visit, "FDDSndVol", np2cfg.fddSndVol);
 	visit_number(visit, "BrdSndVol", np2cfg.boardSndVol);
 	visit("Seek_Snd", np2cfg.MOTOR ? str_true : str_false);
-	visit("Fullscreen", np2oscfg.fullscreen ? str_true : str_false);
-	visit_number(visit, "Rotation", np2oscfg.rotation);
-	visit_number(visit, "SkpFrame", np2oscfg.DRAW_SKIP);
-	visit("s_NOWAIT", np2oscfg.NOWAIT ? str_true : str_false);
+#if defined(SUPPORT_IDEIO)
+	visit_number(visit, "IDE1TYPE", np2cfg.idetype[0]);
+	visit_number(visit, "IDE2TYPE", np2cfg.idetype[1]);
+	visit_number(visit, "IDE3TYPE", np2cfg.idetype[2]);
+	visit_number(visit, "IDE4TYPE", np2cfg.idetype[3]);
+	visit_number(visit, "IDERWAIT", np2cfg.iderwait);
+	visit_number(visit, "IDEWWAIT", np2cfg.idewwait);
+	visit("IDE_BIOS", np2cfg.idebios ? str_true : str_false);
+	visit("AIDEBIOS", np2cfg.autoidebios ? str_true : str_false);
+	visit("USECDECC", np2cfg.usecdecc ? str_true : str_false);
+	visit("CDDTSKIP", np2cfg.cddtskip ? str_true : str_false);
+#endif
 	visit("Joystick", np2oscfg.JOYPAD1 ? str_true : str_false);
 	visit("Joy1_dev", np2oscfg.JOYDEV[0]);
 	iniwrsetarg8(mapping, sizeof(mapping), np2oscfg.JOYAXISMAP[0], JOY_NAXIS);

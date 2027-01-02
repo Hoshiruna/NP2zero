@@ -750,8 +750,7 @@ void keydisp_opl3keyon(const UINT8 *pcRegister, REG8 nChannelNum, REG8 cData)
 	for (i = 0; i < s_keydisp.opl3max; i++)
 	{
 		k = &s_keydisp.opl3ctl[i];
-		if (k->pcRegister == pcRegister)
-		{
+		if(k->pcRegister == pcRegister && nChannelNum < k->cFMChannels) {
 			cData &= 0x20;
 			if (k->ch[nChannelNum].cKeyOn != cData)
 			{
@@ -1189,9 +1188,9 @@ void keydisp_setpal(CMNPALFN *palfn)
 		for (i = 0; i < KEYDISP_PALS; i++)
 		{
 			pal32[i].d = (*palfn->get32)(palfn, i);
-			cmndraw_makegrad(s_constData.pal32[0], KEYDISP_LEVEL, pal32[KEYDISP_PALFG], pal32[KEYDISP_PALHIT]);
-			cmndraw_makegrad(s_constData.pal32[1], KEYDISP_LEVEL, pal32[KEYDISP_PALBG], pal32[KEYDISP_PALHIT]);
 		}
+		cmndraw_makegrad(s_constData.pal32[0], KEYDISP_LEVEL, pal32[KEYDISP_PALFG], pal32[KEYDISP_PALHIT]);
+		cmndraw_makegrad(s_constData.pal32[1], KEYDISP_LEVEL, pal32[KEYDISP_PALBG], pal32[KEYDISP_PALHIT]);
 		if (palfn->cnv16)
 		{
 			for (i = 0; i < KEYDISP_LEVEL; i++)

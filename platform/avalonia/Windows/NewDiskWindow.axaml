@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.NewDiskWindow" x:ClassModifier="Internal"
+        WindowStartupLocation="CenterOwner" Width="370" SizeToContent="Height"
+        CanResize="False" Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+  </Window.Styles>
+  <StackPanel>
+    <Border Background="White" Padding="14,12">
+      <StackPanel Spacing="8">
+        <StackPanel x:Name="Options" Spacing="5">
+          <Grid Classes="fields" ColumnDefinitions="84,*">
+            <TextBlock Text="Format" />
+            <ComboBox x:Name="FormatBox" Grid.Column="1" AutomationProperties.Name="Image format" />
+          </Grid>
+          <StackPanel x:Name="FloppyOptions" Spacing="5">
+            <Grid Classes="fields" ColumnDefinitions="84,*" RowDefinitions="Auto,Auto">
+              <TextBlock Text="Disk type" />
+              <ComboBox x:Name="DensityBox" Grid.Column="1" AutomationProperties.Name="Disk type" />
+              <TextBlock Text="Disk label" Grid.Row="1" />
+              <TextBox x:Name="DiskLabel" Grid.Column="1" Grid.Row="1" MaxLength="16"
+                       AutomationProperties.Name="Disk label" />
+            </Grid>
+            <TextBlock Classes="note" Text="Optional label, up to 16 Shift-JIS bytes." />
+          </StackPanel>
+          <StackPanel x:Name="HardDiskOptions" Spacing="4">
+            <Grid Classes="fields" ColumnDefinitions="84,80,Auto,*">
+              <TextBlock Text="Capacity" />
+              <TextBox x:Name="Capacity" Grid.Column="1" Text="40" TextAlignment="Right"
+                       AutomationProperties.Name="Capacity in MB" />
+              <TextBlock Grid.Column="2" Text="MB" />
+              <TextBlock x:Name="SizeRange" Grid.Column="3" Classes="note" />
+            </Grid>
+            <CheckBox x:Name="Expanding" Content="Dynamically expanding VHD" />
+            <CheckBox x:Name="Blank" Content="Leave the boot sector blank" />
+          </StackPanel>
+        </StackPanel>
+        <TextBlock x:Name="Hint" Classes="note" />
+        <ProgressBar x:Name="WriteProgress" Height="12" IsVisible="False" Minimum="0" Maximum="100" />
+        <SelectableTextBlock x:Name="ErrorText" Classes="issue" IsVisible="False" MaxHeight="120" />
+      </StackPanel>
+    </Border>
+    <Border BorderBrush="#B6B6B6" BorderThickness="0,1,0,0" Padding="7,5">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+        <Button x:Name="CreateButton" Content="Create..." IsDefault="True" Click="OnCreate" />
+        <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

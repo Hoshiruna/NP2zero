@@ -29,20 +29,19 @@
 #include "pccore.h"
 #include "np2.h"
 #include "commng.h"
-#include "common/codecnv/codecnv.h"
+#include <devices/cbus/pc9861k.h>
 #include <runtime/np2_tickcount.h>
+#include <string.h>
 
 #if defined(_WINDOWS)
 #include <windows.h>
+	#include <stdio.h>
 #else
-#include <sys/ioctl.h>
-#include <termios.h>
-#include <unistd.h>
+	#include <fcntl.h>
+	#include <sys/ioctl.h>
+	#include <termios.h>
+	#include <unistd.h>
 #endif
-#include <stdio.h>
-#include <stdlib.h>
-#include <errno.h>
-#include <fcntl.h>
 
 
 typedef struct {
@@ -54,152 +53,71 @@ typedef struct {
 #endif
 } _CMSER, *CMSER;
 
-const UINT32 cmserial_speed[10] = {
-	110, 300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200
-};
-
-
-static UINT
-serialread(COMMNG self, UINT8 *data)
+static UINT serialread(COMMNG self, UINT8* data)
 {
 	CMSER serial = (CMSER)(self + 1);
 #if defined(_WINDOWS)
-	COMSTAT status;
-	DWORD errors;
-	BOOLEAN rv;
-	DWORD size;
+	DWORD size = 0;
+	return ReadFile(serial->hdl, data, 1, &size, NULL) && size == 1;
 #else
-	size_t size;
-	int bytes;
-	int rv;
+	return read(serial->hdl, data, 1) == 1;
 #endif
-
-#if defined(_WINDOWS)
-	rv = ClearCommError(serial->hdl, &errors, &status);
-	if (rv && status.cbInQue > 0) {
-#else
-	rv = ioctl(serial->hdl, FIONREAD, &bytes);
-	if (rv == 0 && bytes > 0) {
-#endif
-		VERBOSE(("serialread: bytes = %d", bytes));
-#if defined(_WINDOWS)
-		ReadFile(serial->hdl, data, 1, &size, NULL);
-#else
-		size = read(serial->hdl, data, 1);
-#endif
-		if (size == 1) {
-			VERBOSE(("serialread: data = %02x", *data));
-			return 1;
-		}
-		VERBOSE(("serialread: read failure (%s)", strerror(errno)));
-	}
-	return 0;
 }
 
-static UINT
-serialwrite(COMMNG self, UINT8 data)
+static UINT serialwriteretry(COMMNG self)
 {
 	CMSER serial = (CMSER)(self + 1);
-#if defined(_WINDOWS)
-	DWORD size;
-#else
-	size_t size;
-#endif
-
-#if defined(_WINDOWS)
-	size = WriteFile(serial->hdl, &data, 1, &size, NULL);
-#else
-	size = write(serial->hdl, &data, 1);
-#endif
-	self->lastdata = data;
-	self->lastdatatime = (UINT)NP2_TickCount_GetCount();
-	if (size == 1) {
-		self->lastdatafail = 0;
-		VERBOSE(("serialwrite: data = %02x", data));
+	if(!self->lastdatafail) {
 		return 1;
 	}
-	self->lastdatafail = 1;
-	VERBOSE(("serialwrite: write failure (%s)", strerror(errno)));
-	return 0;
-}
-
-static UINT
-serialwriteretry(COMMNG self)
-{
-	CMSER serial = (CMSER)(self + 1);
 #if defined(_WINDOWS)
-	DWORD size;
+	DWORD size = 0;
+	if(!WriteFile(serial->hdl, &self->lastdata, 1, &size, NULL) || size != 1) {
 #else
-	size_t size;
+	if(write(serial->hdl, &self->lastdata, 1) != 1) {
 #endif
-
-	if(self->lastdatafail) {
-#if defined(_WINDOWS)
-		size = WriteFile(serial->hdl, &self->lastdata, 1, &size, NULL);
-#else
-		size = write(serial->hdl, &self->lastdata, 1);
-#endif
-		if (size == 0) {
-			VERBOSE(("serialwriteretry: write failure (%s)", strerror(errno)));
-			return 0;
-		}
-		self->lastdatafail = 0;
-		VERBOSE(("serialwriteretry"));
+		return 0;
 	}
+	self->lastdatafail = 0;
 	return 1;
 }
 
-static UINT
-seriallastwritesuccess(COMMNG self)
+static UINT serialwrite(COMMNG self, UINT8 data)
 {
-	return self->lastdatafail;
+	self->lastdata = data;
+	self->lastdatatime = (UINT)NP2_TickCount_GetCount();
+	self->lastdatafail = 1;
+	return serialwriteretry(self);
 }
 
-static UINT8
-serialgetstat(COMMNG self)
+static void serialblock(COMMNG self)
+{
+	(void)self;
+}
+
+static UINT seriallastwritesuccess(COMMNG self)
+{
+	return !self->lastdatafail;
+}
+
+static UINT8 serialgetstat(COMMNG self)
 {
 	CMSER serial = (CMSER)(self + 1);
 #if defined(_WINDOWS)
-	DCB status;
-	BOOLEAN rv;
-#else
-	int status;
-	int rv;
-#endif
-	UINT8 ret = 0;
-
-#if defined(_WINDOWS)
-	rv = GetCommState(serial->hdl, &status);
-	if (!rv) {
-#else
-	rv = ioctl(serial->hdl, TIOCMGET, &status);
-	if (rv < 0) {
-#endif
-		VERBOSE(("serialgetstat: ioctl: %s", strerror(errno)));
+	DWORD status;
+	if(!GetCommModemStatus(serial->hdl, &status)) {
 		return 0x01;
 	}
-#if defined(_WINDOWS)
-	if (!(status.fOutxDsrFlow)) {
+	return ((status & MS_DSR_ON) ? 0 : 0x01) | ((status & MS_RLSD_ON) ? 0 : 0x20) |
+		((status & MS_CTS_ON) ? 0 : 0x40) | ((status & MS_RING_ON) ? 0 : 0x80);
 #else
-	if (!(status & TIOCM_DSR)) {
+	int status;
+	if(ioctl(serial->hdl, TIOCMGET, &status) < 0) {
+		return 0x01;
+	}
+	return ((status & TIOCM_DSR) ? 0 : 0x01) | ((status & TIOCM_CAR) ? 0 : 0x20) |
+		((status & TIOCM_CTS) ? 0 : 0x40) | ((status & TIOCM_RNG) ? 0 : 0x80);
 #endif
-		VERBOSE(("serialgetstat: DSR is disable"));
-		ret |= 0x01;
-	}else{
-		VERBOSE(("serialgetstat: DSR is enable"));
-	}
-	#if !defined(_WINDOWS)
-	if (!(status & TIOCM_CTS)) {
-		ret |= 0x40;
-	}
-	if (!(status & TIOCM_RNG)) {
-		ret |= 0x80;
-	}
-	if (!(status & TIOCM_CAR)) {
-		ret |= 0x20;
-	}
-	#endif
-	return ret;
 }
 
 static INTPTR
@@ -229,7 +147,7 @@ serialrelease(COMMNG self)
 
 
 /* ---- interface */
-#if defined(SERIAL_DEBUG)
+#if defined(SERIAL_DEBUG) && !defined(_WINDOWS)
 static void
 print_status(const struct termios *tio)
 {
@@ -257,15 +175,15 @@ print_status(const struct termios *tio)
 	g_printerr("%s", "\r\n");
 	g_printerr(" %cOPOST", (tio->c_oflag & OPOST) ? '+' : '-');
 	g_printerr(" %cONLCR", (tio->c_oflag & ONLCR) ? '+' : '-');
-#ifdef OXTABS
+	#ifdef OXTABS
 	g_printerr(" %cOXTABS", (tio->c_oflag & OXTABS) ? '+' : '-');
-#endif
-#ifdef TABDLY
+	#endif
+	#ifdef TABDLY
 	g_printerr(" %cTABDLY", (tio->c_oflag & TABDLY) == XTABS ? '+' : '-');
-#endif
-#ifdef ONOEOT
+	#endif
+	#ifdef ONOEOT
 	g_printerr(" %cONOEOT", (tio->c_oflag & ONOEOT) ? '+' : '-');
-#endif
+	#endif
 	g_printerr("%s", "\r\n");
 
 	cs = tio->c_cflag & CSIZE;
@@ -297,16 +215,16 @@ print_status(const struct termios *tio)
 	g_printerr(" %cPARODD", (tio->c_cflag & PARODD) ? '+' : '-');
 	g_printerr(" %cHUPCL", (tio->c_cflag & HUPCL) ? '+' : '-');
 	g_printerr(" %cCLOCAL", (tio->c_cflag & CLOCAL) ? '+' : '-');
-#ifdef CCTS_OFLOW
+	#ifdef CCTS_OFLOW
 	g_printerr(" %cCCTS_OFLOW", (tio->c_cflag & CCTS_OFLOW) ? '+' : '-');
-#endif
+	#endif
 	g_printerr(" %cCRTSCTS", (tio->c_cflag & CRTSCTS) ? '+' : '-');
-#ifdef CRTS_IFLOW
+	#ifdef CRTS_IFLOW
 	g_printerr(" %cCRTS_IFLOW", (tio->c_cflag & CRTS_IFLOW) ? '+' : '-');
-#endif
-#ifdef MDMBUF
+	#endif
+	#ifdef MDMBUF
 	g_printerr(" %cMDMBUF", (tio->c_cflag & MDMBUF) ? '+' : '-');
-#endif
+	#endif
 	g_printerr(" %cECHOKE", (tio->c_lflag & ECHOKE) ? '+' : '-');
 	g_printerr(" %cECHOE", (tio->c_lflag & ECHOE) ? '+' : '-');
 	g_printerr(" %cECHO", (tio->c_lflag & ECHO) ? '+' : '-');
@@ -315,293 +233,189 @@ print_status(const struct termios *tio)
 	g_printerr(" %cECHOCTL", (tio->c_lflag & ECHOCTL) ? '+' : '-');
 	g_printerr(" %cISIG", (tio->c_lflag & ISIG) ? '+' : '-');
 	g_printerr(" %cICANON", (tio->c_lflag & ICANON) ? '+' : '-');
-#ifdef ALTWERASE
+	#ifdef ALTWERASE
 	g_printerr(" %cALTWERASE", (tio->c_lflag & ALTWERASE) ? '+' : '-');
-#endif
+	#endif
 	g_printerr(" %cIEXTEN", (tio->c_lflag & IEXTEN) ? '+' : '-');
 	g_printerr("%s", "\r\n");
-#ifdef EXTPROC
+	#ifdef EXTPROC
 	g_printerr(" %cEXTPROC", (tio->c_lflag & EXTPROC) ? '+' : '-');
-#endif
+	#endif
 	g_printerr(" %cTOSTOP", (tio->c_lflag & TOSTOP) ? '+' : '-');
 	g_printerr(" %cFLUSHO", (tio->c_lflag & FLUSHO) ? '+' : '-');
-#ifdef NOKERNINFO
+	#ifdef NOKERNINFO
 	g_printerr(" %cNOKERNINFO", (tio->c_lflag & NOKERNINFO) ? '+' : '-');
-#endif
+	#endif
 	g_printerr(" %cPENDIN", (tio->c_lflag & PENDIN) ? '+' : '-');
 	g_printerr(" %cNOFLSH", (tio->c_lflag & NOFLSH) ? '+' : '-');
 	g_printerr("%s", "\r\n");
 }
 #endif
 
-void convert_np2tocm(UINT port, UINT8* param, UINT32* speed) {
-	static const int cmserial_pc98_ch1_speed[] = {
-		0, 75, 150, 300, 600, 1200, 2400, 4800, 9600
-	};
-	static const int cmserial_pc98_ch23_speed[] = {
-		75, 150, 300, 600, 1200, 2400, 4800, 9600, 19200
-	};
-
-	switch(port) {
-	case 0:
-		*speed = cmserial_pc98_ch1_speed[np2cfg.memsw[1] & 0xF];
-		break;
-	case 1:
-		if(!(np2cfg.pc9861sw[0] & 0x2)) {	// Sync
-			*speed = cmserial_pc98_ch23_speed[7 - ((np2cfg.pc9861sw[0] >> 2) & 0x7) + 1];
-		} else {	// Async
-			*speed = cmserial_pc98_ch23_speed[8 - (((np2cfg.pc9861sw[0] >> 2) & 0xF) - 4)];
+static void serialdefaults(UINT device, UINT8* param, UINT32* speed)
+{
+	static const UINT32 rates[] = { 0, 75, 150, 300, 600, 1200, 2400, 4800, 9600 };
+	if(device == COMCREATE_SERIAL) {
+		UINT index = np2cfg.memsw[1] & 0x0f;
+		if(index > 0 && index < NELEMENTS(rates)) {
+			*speed = rates[index];
 		}
-		break;
-	case 2:
-		if(!(np2cfg.pc9861sw[2] & 0x2)) {	// Sync
-			*speed = cmserial_pc98_ch23_speed[7 - ((np2cfg.pc9861sw[2] >> 2) & 0x7) + 1];
-		} else {	// Async
-			*speed = cmserial_pc98_ch23_speed[8 - (((np2cfg.pc9861sw[2] >> 2) & 0xF) - 4)];
-		}
-		break;
+		*param = np2cfg.memsw[0] & 0xfc;
 	}
-
-	*param = 0;
-	switch(port) {
-	case 0:
-		*param |= np2cfg.memsw[0] & 0xC;
-		switch((np2cfg.memsw[0] & 0x30) >> 4) {
-		case 1:
-			*param |= 0x10;
-			break;
-		case 3:
-			*param |= 0x30;
-			break;
-		default:
-			break;
-		}
-		switch((np2cfg.memsw[0] & 0xC0) >> 6) {
-		case 2:
-			*param |= 0x80;
-			break;
-		case 3:
-			*param |= 0xC0;
-			break;
-		default:
-			break;
-		}
-		break;
-	case 1:
-	case 2:
-		*param |= 0xC;
-		break;
+#if defined(SUPPORT_PC9861K)
+	else if(device == COMCREATE_PC9861K1 || device == COMCREATE_PC9861K2) {
+		*speed = pc9861k_getspeed(np2cfg.pc9861sw[device == COMCREATE_PC9861K1 ? 0 : 2]);
+		*param = 0x0c; // 8N1
 	}
+#endif
 }
 
-COMMNG
-cmserial_create(UINT port, UINT8 param, UINT32 speed)
+#if defined(_WINDOWS)
+static BOOL serialopen(CMSER serial, const char* name, UINT8 param, UINT32 speed)
 {
-#if defined(_WINDOWS)
-	static const int cmserial_cflag[] = {
-		0/*CBR_B75*/, CBR_110, CBR_300, CBR_600, CBR_1200, CBR_2400, CBR_4800,
-		CBR_9600, CBR_19200, CBR_38400, CBR_57600, CBR_115200
-	};
-#else
-	static const int cmserial_cflag[] = {
-		B75, B110, B300, B600, B1200, B2400, B4800,
-		B9600, B19200, B38400, B57600, B115200
-	};
-	static const int csize[] = { CS5, CS6, CS7, CS8 };
-	struct termios options, origopt;
-#endif
-	COMMNG ret;
-	CMSER serial;
-#if defined(_WINDOWS)
-	HANDLE hdl;
+	char path[32];
 	DCB dcb = {0};
-	wchar_t wmout[MAX_PATH];
+	COMMTIMEOUTS timeouts = { 0 };
+	if(strncmp(name, "\\\\.\\", 4) == 0) {
+		name += 4;
+	}
+	if(_strnicmp(name, "COM", 3) != 0 || !name[3] || name[3] == '0' ||
+		strspn(name + 3, "0123456789") != strlen(name + 3) || strlen(name) + 4 >= sizeof(path)) {
+		return FALSE;
+	}
+	snprintf(path, sizeof(path), "\\\\.\\%s", name);
+	serial->hdl = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if(serial->hdl == INVALID_HANDLE_VALUE) {
+		return FALSE;
+	}
+
+	dcb.DCBlength = sizeof(dcb);
+	dcb.fBinary = TRUE;
+	dcb.BaudRate = speed;
+	dcb.ByteSize = ((param >> 2) & 3) + 5;
+	dcb.fParity = (param & 0x10) != 0;
+	if(dcb.fParity) {
+		dcb.Parity = (param & 0x20) ? EVENPARITY : ODDPARITY;
+	}
+	if(param & 0x80) {
+		dcb.StopBits = (param & 0x40) ? TWOSTOPBITS : ONE5STOPBITS;
+	}
+	dcb.fDtrControl = DTR_CONTROL_ENABLE;
+	dcb.fRtsControl = RTS_CONTROL_ENABLE;
+	// Poll one byte per emulator tick without waiting for a new byte.
+	timeouts.ReadIntervalTimeout = MAXDWORD;
+	timeouts.WriteTotalTimeoutConstant = 10;
+	if(!SetCommState(serial->hdl, &dcb) || !SetCommTimeouts(serial->hdl, &timeouts)) {
+		CloseHandle(serial->hdl);
+		return FALSE;
+	}
+	return TRUE;
+}
 #else
-	int hdl;
-#endif
+static BOOL serialopen(CMSER serial, const char* name, UINT8 param, UINT32 speed)
+{
+	static const struct
+	{
+		UINT32 baud;
+		speed_t value;
+	} rates[] = {
+		{ 75, B75 },
+		{ 110, B110 },
+		{ 150, B150 },
+		{ 300, B300 },
+		{ 600, B600 },
+		{ 1200, B1200 },
+		{ 2400, B2400 },
+		{ 4800, B4800 },
+		{ 9600, B9600 },
+		{ 19200, B19200 },
+		{ 38400, B38400 },
+		{ 57600, B57600 },
+		{ 115200, B115200 },
+	#ifdef B76800
+		{ 76800, B76800 },
+	#endif
+	};
+	static const tcflag_t sizes[] = { CS5, CS6, CS7, CS8 };
+	struct termios options;
 	UINT i;
-
-	if(np2oscfg.com[port].direct) {
-		convert_np2tocm(port, &param, &speed);
-	}
-
-	VERBOSE(("cmserial_create: port = %d, param = %02x, speed = %d", port, param, speed));
-
-	if (port == 0 || port > MAX_SERIAL_PORT_NUM) {
-		VERBOSE(("cmserial_create: port is invalid"));
-		goto cscre_failure;
-	}
-
-	port--;
-	if (np2oscfg.com[port].mout[0] == '\0') {
-		VERBOSE(("cmserial_create: com device file is disable"));
-		goto cscre_failure;
-	}
-
-#if defined(_WINDOWS)
-	codecnv_utf8toucs2(wmout, MAX_PATH, np2oscfg.com[port].mout, -1);
-	hdl = CreateFileW(wmout, GENERIC_READ | GENERIC_WRITE, 0, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-	if (hdl == INVALID_HANDLE_VALUE) {
-#else
-	hdl = open(np2oscfg.com[port].mout, O_RDWR | O_NOCTTY | O_NDELAY);
-	if (hdl == -1) {
-#endif
-		VERBOSE(("cmserial_create: open failure %s, %s", np2oscfg.com[port].mout, strerror(errno)));
-		goto cscre_failure;
-	}
-
-#if !defined(_WINDOWS)
-	if (!isatty(hdl)) {
-		VERBOSE(("cmserial_create: not terminal file descriptor (%s)", strerror(errno)));
-		goto cscre_close;
-	}
-
-	/* get current options for the port */
-	tcgetattr(hdl, &options);
-	origopt = options;
-#endif
-
-	/* baud rates */
-	for (i = 0; i < NELEMENTS(cmserial_speed); i++) {
-		if (cmserial_speed[i] >= speed) {
-			VERBOSE(("cmserial_create: spped = %d", cmserial_speed[i]));
+	for(i = 0; i < NELEMENTS(rates); ++i) {
+		if(rates[i].baud == speed) {
 			break;
 		}
 	}
-	if (i >= NELEMENTS(cmserial_speed)) {
-		VERBOSE(("cmserial_create: speed is invaild"));
-		goto cscre_close;
+	if(i == NELEMENTS(rates)) {
+		return FALSE;
 	}
-#if defined(_WINDOWS)
-	dcb.BaudRate = cmserial_cflag[i];
-#else
-	cfsetispeed(&options, cmserial_cflag[i]);
-	cfsetospeed(&options, cmserial_cflag[i]);
-#endif
-
-	/* character size bits */
-#if defined(_WINDOWS)
-	dcb.ByteSize = ((param >> 2) & 3) + 5;
-	VERBOSE(("cmserial_create: charactor size = %d", ((param >> 2) & 3) + 5));
-#else
-	options.c_cflag &= ~CSIZE;
-	options.c_cflag |= csize[(param >> 2) & 3];
-	VERBOSE(("cmserial_create: charactor size = %d", csize[(param >> 2) & 3]));
-#endif
-
-	/* parity check */
-	switch (param & 0x30) {
-	case 0x10:
-		VERBOSE(("cmserial_create: odd parity"));
-#if defined(_WINDOWS)
-		dcb.fParity = 1;
-		dcb.Parity = ODDPARITY;
-#else
-		options.c_cflag |= PARENB | PARODD;
-		options.c_iflag |= INPCK | ISTRIP;
-#endif
-		break;
-
-	case 0x30:
-		VERBOSE(("cmserial_create: even parity"));
-#if defined(_WINDOWS)
-		dcb.fParity = 1;
-		dcb.Parity = EVENPARITY;
-#else
-		options.c_cflag |= PARENB;
-		options.c_cflag &= ~PARODD;
-		options.c_iflag |= INPCK | ISTRIP;
-#endif
-		break;
-
-	default:
-		VERBOSE(("cmserial_create: non parity"));
-#if defined(_WINDOWS)
-		dcb.fParity = 0;
-#else
-		options.c_cflag &= ~PARENB;
-		options.c_iflag &= ~(INPCK | ISTRIP);
-#endif
-		break;
+	serial->hdl = open(name, O_RDWR | O_NOCTTY | O_NONBLOCK);
+	if(serial->hdl < 0) {
+		return FALSE;
 	}
-
-	/* stop bits */
-	switch (param & 0xc0) {
-	case 0x80:
-		VERBOSE(("cmserial_create: stop bits: 1.5"));
-#if defined(_WINDOWS)
-		dcb.StopBits = ONE5STOPBITS;
-#endif
-		break;
-
-	case 0xc0:
-		VERBOSE(("cmserial_create: stop bits: 2"));
-#if defined(_WINDOWS)
-		dcb.StopBits = TWOSTOPBITS;
-#else
-		options.c_cflag |= CSTOPB;
-#endif
-		break;
-
-	default:
-		VERBOSE(("cmserial_create: stop bits: 1"));
-#if defined(_WINDOWS)
-		dcb.StopBits = ONESTOPBIT;
-#else
-		options.c_cflag &= ~CSTOPB;
-#endif
-		break;
+	if(tcgetattr(serial->hdl, &serial->tio) != 0) {
+		close(serial->hdl);
+		return FALSE;
 	}
-
-#if !defined(_WINDOWS)
-	/* set misc flag */
+	options = serial->tio;
 	cfmakeraw(&options);
-	options.c_cflag |= CLOCAL | CREAD;
-	options.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG);
+	options.c_cflag &= ~(CSIZE | PARENB | PARODD | CSTOPB);
+	options.c_cflag |= CLOCAL | CREAD | sizes[(param >> 2) & 3];
+	options.c_iflag &= ~INPCK;
+	if(param & 0x10) {
+		options.c_cflag |= PARENB;
+		if(!(param & 0x20)) {
+			options.c_cflag |= PARODD;
+		}
+		options.c_iflag |= INPCK;
+	}
+	if((param & 0xc0) == 0xc0) {
+		options.c_cflag |= CSTOPB;
+	}
+	if(cfsetispeed(&options, rates[i].value) != 0 || cfsetospeed(&options, rates[i].value) != 0 ||
+		tcsetattr(serial->hdl, TCSANOW, &options) != 0) {
+		close(serial->hdl);
+		return FALSE;
+	}
+	#if defined(SERIAL_DEBUG)
+	print_status(&options);
+	#endif
+	return TRUE;
+}
 #endif
 
-#if defined(SERIAL_DEBUG)
-	print_status(&options);
-#endif
+COMMNG cmserial_create(UINT device, UINT port, BOOL direct, UINT8 param, UINT32 speed)
+{
+	COMMNG ret;
+	const char* name;
+	if(port < COMPORT_COM1 || port - COMPORT_COM1 >= MAX_SERIAL_PORT_NUM) {
+		return NULL;
+	}
+	// The route selects the host device, not the emulated channel's switches.
+	name = np2oscfg.com[port - COMPORT_COM1].mout;
+	if(direct) {
+		serialdefaults(device, &param, &speed);
+	}
+	if(!*name || !speed) {
+		return NULL;
+	}
 
 	ret = (COMMNG)_MALLOC(sizeof(_COMMNG) + sizeof(_CMSER), "SERIAL");
-	if (ret == NULL) {
-		VERBOSE(("cmserial_create: memory alloc failure"));
-		goto cscre_close;
+	if(!ret) {
+		return NULL;
 	}
-
-	/* set the new options for the port */
-#if defined(_WINDOWS)
-	SetCommState(hdl, &dcb);
-#else
-	tcsetattr(hdl, TCSANOW, &options);
-#endif
-
-#if 1
-	ret->connect = COMCONNECT_MIDI;
-#else
+	memset(ret, 0, sizeof(*ret));
+	if(!serialopen((CMSER)(ret + 1), name, param, speed)) {
+		_MFREE(ret);
+		return NULL;
+	}
 	ret->connect = COMCONNECT_SERIAL;
-#endif
 	ret->read = serialread;
 	ret->write = serialwrite;
 	ret->writeretry = serialwriteretry;
+	ret->beginblocktranster = serialblock;
+	ret->endblocktranster = serialblock;
 	ret->lastwritesuccess = seriallastwritesuccess;
 	ret->getstat = serialgetstat;
 	ret->msg = serialmsg;
 	ret->release = serialrelease;
-	serial = (CMSER)(ret + 1);
-	serial->hdl = hdl;
-#if !defined(_WINDOWS)
-	serial->tio = origopt;
-#endif
 	return ret;
-
-cscre_close:
-#if defined(_WINDOWS)
-	CloseHandle(hdl);
-#else
-	close(hdl);
-#endif
-cscre_failure:
-	return NULL;
 }

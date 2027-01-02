@@ -90,7 +90,49 @@ typedef struct {
 	char sound_device[MAX_PATH];
 	UINT8 fullscreen;
 	UINT8 rotation;
+	SINT16 mousemul;
+	SINT16 mousediv;
+	UINT8 mouse_nc;
+	UINT8 wheelact;
+	UINT8 wheelac2;
+	UINT8 usenumlock;
+	UINT8 f12copy;
+	UINT8 shortcut;
+	UINT8 dragdrop;
+	UINT8 knjpaste;
+	UINT8 DISPCLK;
+	UINT16 cpustabf;
+	UINT8 printer;
+	UINT8 syskhook;
+	UINT8 rawmouse;
+	UINT8 background;
+	UINT8 thickframe;
+	UINT8 svscrmul;
+	UINT8 scrn_mul;
+	UINT16 winwidth;
+	UINT16 winheight;
+	SINT32 winx;
+	SINT32 winy;
+	UINT8 save_position;
+	UINT8 winsnap;
+	UINT8 wintype;
+	UINT8 topmost;
+	UINT8 toolwin;
+	UINT8 keydisp;
+	UINT8 skbdwin;
+	UINT8 keydmode;
+	UINT8 mdbgwin;
 } NP2OSCFG;
+
+enum
+{
+	NP2_F12_CAPTURE = 0,
+	/* 1 through 6 are guest keys translated by kbtrans.c. */
+	NP2_F12_HOLD = 7,
+	NP2_F12_TOGGLE = 8,
+	NP2_F12_RELAY = 9,
+	NP2_F12_NONE = 10
+};
 
 #if defined(NP2_SIZE_QVGA)
 enum {

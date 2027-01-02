@@ -321,7 +321,7 @@ static void sys_cmd(MENUID id) {
 			break;
 
 		case MID_NOWAIT:
-			np2oscfg.NOWAIT ^= 1;
+			np2_host_set_frame_pacing(!np2oscfg.NOWAIT, np2oscfg.DRAW_SKIP);
 			update |= SYS_UPDATECFG;
 			break;
 
@@ -333,27 +333,27 @@ static void sys_cmd(MENUID id) {
 #endif
 
 		case MID_AUTOFPS:
-			np2oscfg.DRAW_SKIP = 0;
+			np2_host_set_frame_pacing(np2oscfg.NOWAIT, 0);
 			update |= SYS_UPDATECFG;
 			break;
 
 		case MID_60FPS:
-			np2oscfg.DRAW_SKIP = 1;
+			np2_host_set_frame_pacing(np2oscfg.NOWAIT, 1);
 			update |= SYS_UPDATECFG;
 			break;
 
 		case MID_30FPS:
-			np2oscfg.DRAW_SKIP = 2;
+			np2_host_set_frame_pacing(np2oscfg.NOWAIT, 2);
 			update |= SYS_UPDATECFG;
 			break;
 
 		case MID_20FPS:
-			np2oscfg.DRAW_SKIP = 3;
+			np2_host_set_frame_pacing(np2oscfg.NOWAIT, 3);
 			update |= SYS_UPDATECFG;
 			break;
 
 		case MID_15FPS:
-			np2oscfg.DRAW_SKIP = 4;
+			np2_host_set_frame_pacing(np2oscfg.NOWAIT, 4);
 			update |= SYS_UPDATECFG;
 			break;
 

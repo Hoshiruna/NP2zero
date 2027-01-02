@@ -7,6 +7,8 @@ struct NP2Video {
 	SDL_Window *window;
 	SDL_Renderer *renderer;
 	SDL_Texture *texture;
+	SDL_ScaleMode scale_mode;
+	bool texture_valid;
 	int width;
 	int height;
 	int bytes_per_pixel;
@@ -47,6 +49,8 @@ bool np2_video_configure(NP2Video *video, int width, int height, int bpp) {
 	if (video->texture)
 		SDL_DestroyTexture(video->texture);
 	video->texture = texture;
+	video->texture_valid = false;
+	video->scale_mode = SDL_SCALEMODE_INVALID;
 	video->width = width;
 	video->height = height;
 	video->bytes_per_pixel = bpp / 8;
@@ -64,21 +68,51 @@ static SDL_FRect viewport(const NP2Video *video, NP2Rotation rotation, int w, in
 	return area;
 }
 
-bool np2_video_present(NP2Video *video, const void *pixels, int pitch, NP2Rotation rotation) {
+static bool upload_frame(NP2Video* video, const Uint8* pixels, int pitch, const SDL_Rect* dirty)
+{
+	if(!video->texture_valid) {
+		video->texture_valid = SDL_UpdateTexture(video->texture, NULL, pixels, pitch);
+		return video->texture_valid;
+	}
+	if(!dirty) {
+		return true;
+	}
+	if(dirty->x < 0 || dirty->y < 0 || dirty->w <= 0 || dirty->h <= 0 ||
+		dirty->w > video->width - dirty->x || dirty->h > video->height - dirty->y) {
+		return SDL_SetError("Invalid video update rectangle");
+	}
+	pixels += (size_t)dirty->y * pitch + dirty->x * video->bytes_per_pixel;
+	return SDL_UpdateTexture(video->texture, dirty, pixels, pitch);
+}
+
+bool np2_video_present(NP2Video* video, const void* pixels, int pitch, NP2Rotation rotation, const SDL_Rect* dirty)
+{
 	if (!video->texture || !pixels || pitch / video->bytes_per_pixel < video->width)
 		return SDL_SetError("Invalid video frame or pitch");
 
 	int w, h;
 	if (!SDL_GetRenderOutputSize(video->renderer, &w, &h))
 		return false;
-	if (w <= 0 || h <= 0)
+	if(w <= 0 || h <= 0) {
+		video->texture_valid = false;
 		return true;
-
-	if (!SDL_UpdateTexture(video->texture, NULL, pixels, pitch) ||
-	    !SDL_RenderClear(video->renderer))
-		return false;
+	}
 
 	SDL_FRect area = viewport(video, rotation, w, h);
+	/* Keep pixel edges sharp at 1x and above, but blend thin lines when shrinking. */
+	float scaled_width = rotation == NP2_VIDEO_NORMAL ? area.w : area.h;
+	SDL_ScaleMode mode = scaled_width >= video->width ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR;
+	if(mode != video->scale_mode) {
+		if(!SDL_SetTextureScaleMode(video->texture, mode)) {
+			return false;
+		}
+		video->scale_mode = mode;
+	}
+
+	if(!upload_frame(video, pixels, pitch, dirty) || !SDL_RenderClear(video->renderer)) {
+		return false;
+	}
+
 	if (rotation == NP2_VIDEO_NORMAL) {
 		if (!SDL_RenderTexture(video->renderer, video->texture, NULL, &area))
 			return false;

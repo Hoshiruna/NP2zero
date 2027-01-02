@@ -6,6 +6,10 @@
 #include <np2.h>
 #include <keystat.h>
 #include "kbdmng.h"
+#include <pccore.h>
+#include <devices/io/iocore.h>
+#include <common/parts.h>
+#include <firmware/bios/keytable.res>
 
 typedef struct {
    SDL_Scancode sdlkey;
@@ -234,7 +238,44 @@ static const SDLKCNV sdlcnv106[] = {
   {SDL_SCANCODE_KP_ENTER,       0x1c},  // KPEnter
 };
 
-UINT8 sdlkbd_translate(SDL_Scancode key) {
+static SDL_Scancode keypad_navigation(SDL_Scancode key)
+{
+	switch(key) {
+		case SDL_SCANCODE_KP_0:
+			return SDL_SCANCODE_INSERT;
+		case SDL_SCANCODE_KP_1:
+			return SDL_SCANCODE_END;
+		case SDL_SCANCODE_KP_2:
+			return SDL_SCANCODE_DOWN;
+		case SDL_SCANCODE_KP_3:
+			return SDL_SCANCODE_PAGEDOWN;
+		case SDL_SCANCODE_KP_4:
+			return SDL_SCANCODE_LEFT;
+		case SDL_SCANCODE_KP_6:
+			return SDL_SCANCODE_RIGHT;
+		case SDL_SCANCODE_KP_7:
+			return SDL_SCANCODE_HOME;
+		case SDL_SCANCODE_KP_8:
+			return SDL_SCANCODE_UP;
+		case SDL_SCANCODE_KP_9:
+			return SDL_SCANCODE_PAGEUP;
+		case SDL_SCANCODE_KP_PERIOD:
+			return SDL_SCANCODE_DELETE;
+		default:
+			return key;
+	}
+}
+
+UINT8 sdlkbd_translate(SDL_Scancode key, SDL_Keymod modifiers)
+{
+	if(key == SDL_SCANCODE_F12) {
+		/* The desktop handles mouse capture and speed controls before guest key translation. */
+		static const UINT8 codes[] = { NC, 0x61, 0x60, 0x4d, 0x4f, NKEY_USER, NKEY_USER + 1 };
+		return np2oscfg.f12copy < SDL_arraysize(codes) ? codes[np2oscfg.f12copy] : NC;
+	}
+	if(np2oscfg.usenumlock && !(modifiers & SDL_KMOD_NUM)) {
+		key = keypad_navigation(key);
+	}
 	if (np2oscfg.xrollkey) {
 		if (key == SDL_SCANCODE_PAGEUP)
 			key = SDL_SCANCODE_PAGEDOWN;
@@ -250,4 +291,73 @@ UINT8 sdlkbd_translate(SDL_Scancode key) {
 			return table[i].keycode;
 	}
 	return NC;
+}
+
+static bool type_key(UINT8 character, int layout)
+{
+	for(int shift = 0; shift <= 1; ++shift) {
+		for(UINT8 code = 1; code <= 0x34; ++code) {
+			if(keytable[layout + shift][code] != character) {
+				continue;
+			}
+			if(shift) {
+				keyboard_send(0x70);
+			}
+			keyboard_send(code);
+			keyboard_send(code | 0x80);
+			if(shift) {
+				keyboard_send(0xf0);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+static void toggle_jis_input(void)
+{
+	/* Ctrl+XFER */
+	keyboard_send(0x74);
+	keyboard_send(0x35);
+	keyboard_send(0xb5);
+	keyboard_send(0xf4);
+}
+
+bool sdlkbd_type_character(UINT sjis, int kanji_mode)
+{
+	bool kana = sjis >= 0xa1 && sjis <= 0xdf;
+	bool double_byte = sjis > 0xff;
+	if(double_byte) {
+		if(kanji_mode != 1 && kanji_mode != 2) {
+			return false;
+		}
+	} else if(!kana && sjis != '\t' && sjis != '\r' && (sjis < 0x20 || sjis > 0x7e)) {
+		return false;
+	}
+
+	/* Emit a complete stroke, including temporary modifiers, into the guest's
+		serial keyboard buffer. Leave physical key references untouched. */
+	bool restore_kana = kana != (keyctrl.kanaref != NKEYREF_NC);
+	if(restore_kana) {
+		keyboard_send(kana ? 0x72 : 0xf2);
+	}
+	int layout = keyctrl.capsref == NKEYREF_NC ? 0 : 2;
+	bool sent = true;
+	if(double_byte) {
+		UINT jis = sjis2jis(sjis);
+		toggle_jis_input();
+		for(int shift = 12; shift >= 0; shift -= 4) {
+			type_key("0123456789abcdef"[(jis >> shift) & 15], layout);
+		}
+		/* DOS leaves code entry after four digits. BASIC stays in it. */
+		if(kanji_mode == 1) {
+			toggle_jis_input();
+		}
+	} else {
+		sent = type_key((UINT8)sjis, kana ? 4 : layout);
+	}
+	if(restore_kana) {
+		keyboard_send(kana ? 0xf2 : 0x72);
+	}
+	return sent;
 }

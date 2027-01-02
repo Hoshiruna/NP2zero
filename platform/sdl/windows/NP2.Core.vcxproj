@@ -63,7 +63,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>winmm.lib;dxguid.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>winmm.lib;dxguid.lib;advapi32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <!-- Source list mirrors the IA-32 SDL host, without either executable entry point. -->
@@ -103,9 +103,13 @@
       <ForcedIncludeFiles />
     </ClCompile>
     <ClCompile Include="..\host\cmmidi.c" />
+    <ClCompile Include="..\host\midi_input.c" />
+    <ClCompile Include="..\host\cmpara.c" />
+    <ClCompile Include="..\host\panels.c" />
     <ClCompile Include="..\host\cmserial.c" />
     <ClCompile Include="..\host\commng.c" />
     <ClCompile Include="..\host\dosio.c" />
+    <ClCompile Include="..\host\embedded_input.c" />
     <ClCompile Include="..\host\fontmng.c" />
     <ClCompile Include="..\host\frame.c" />
     <ClCompile Include="..\host\host.c" />
@@ -786,6 +790,7 @@
     <ClInclude Include="..\..\shared\runtime\np2_tickcount.h" />
     <ClInclude Include="..\..\shared\runtime\np2_waitqueue.h" />
     <ClInclude Include="..\host\cmmidi.h" />
+    <ClInclude Include="..\host\midi_input.h" />
     <ClInclude Include="..\host\cmpara.h" />
     <ClInclude Include="..\host\cmserial.h" />
     <ClInclude Include="..\host\commng.h" />
@@ -794,6 +799,7 @@
     <ClInclude Include="..\host\host_internal.h" />
     <ClInclude Include="..\host\ini.h" />
     <ClInclude Include="..\host\inputmng.h" />
+    <ClInclude Include="..\host\embedded_input.h" />
     <ClInclude Include="..\host\joymng.h" />
     <ClInclude Include="..\host\kbdmng.h" />
     <ClInclude Include="..\host\kbtrans.h" />

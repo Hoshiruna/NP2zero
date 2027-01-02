@@ -185,7 +185,11 @@ static SINT64 calctimediff(const _SYSTIME *time1, const _SYSTIME *time2) {
 	return (SINT64)(convertDateTimeToSeconds(time1) - convertDateTimeToSeconds(time2));
 }
 static void addtimediff(_SYSTIME *timebase, const SINT64 totalseconds) {
-	convertSecondsToDateTime(convertDateTimeToSeconds(timebase) + totalseconds, timebase);
+	SINT64 original = convertDateTimeToSeconds(timebase);
+	SINT64 adjusted = original + totalseconds;
+	SINT64 daysChanged = adjusted / 86400 - original / 86400;
+	convertSecondsToDateTime(adjusted, timebase);
+	timebase->week = (UINT16)((timebase->week + daysChanged % 7 + 7) % 7);
 }
 
 // -----

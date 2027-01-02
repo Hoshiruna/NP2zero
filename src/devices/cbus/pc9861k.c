@@ -69,8 +69,8 @@ void pc9861ch2cb(NEVENTITEM item) {
 	pc9861k_callback(cm_pc9861ch2, &pc9861k.ch2);
 }
 
-static UINT32 pc9861k_getspeed(REG8 dip) {
-
+UINT32 pc9861k_getspeed(REG8 dip)
+{
 	UINT	speed;
 
 	speed = (((~dip) >> 2) & 0x0f) + 1;
@@ -115,7 +115,7 @@ static void pc9861ch2_open(void) {
 	pc9861k.ch2.speed = pc9861k_getspeed(pc9861k.ch2.dip);
 	pc9861k.ch2.vect = ((np2cfg.pc9861sw[1] >> 3) & 1) |
 						((np2cfg.pc9861sw[1] >> 1) & 2);
-	pc9861k.ch2.irq = ch1_irq[pc9861k.ch2.vect];
+	pc9861k.ch2.irq = ch2_irq[pc9861k.ch2.vect];
 	pc9861_makeclk(&pc9861k.ch2, 10*2);
 	nevent_set(NEVENT_PC9861CH2, pc9861k.ch2.clk,
 											pc9861ch2cb, NEVENT_ABSOLUTE);
@@ -239,7 +239,7 @@ static REG8 IOINPCALL pc9861k_ib2(UINT port) {
 	if (cm_pc9861ch2 == NULL) {
 		pc9861ch2_open();
 	}
-	if (cm_pc9861ch1 == NULL) {
+	if(cm_pc9861ch2 == NULL) {
 		return 0;
 	}
 	return(cm_pc9861ch2->getstat(cm_pc9861ch2) | pc9861k.ch2.vect);
@@ -255,8 +255,7 @@ static void IOOUTCALL pc9861k_ob1(UINT port, REG8 dat) {
 }
 
 static REG8 IOINPCALL pc9861k_ib1(UINT port) {
-
-	if (cm_pc9861ch2 == NULL) {
+	if(cm_pc9861ch1 == NULL) {
 		pc9861ch1_open();
 	}
 	return(pc9861data_r8(cm_pc9861ch1, &pc9861k.ch1, port));
@@ -342,7 +341,7 @@ void pc9861k_midipanic(void) {
 		cm_pc9861ch1->msg(cm_pc9861ch1, COMMSG_MIDIRESET, 0);
 	}
 	if (cm_pc9861ch2) {
-		cm_pc9861ch2->msg(cm_pc9861ch1, COMMSG_MIDIRESET, 0);
+		cm_pc9861ch2->msg(cm_pc9861ch2, COMMSG_MIDIRESET, 0);
 	}
 }
 

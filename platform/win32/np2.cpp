@@ -262,6 +262,7 @@ static void np2_DynamicChangeClockMul(int newClockMul) {
 	UINT8 oldclockmul = pccore.maxmultiple;
 	UINT8 oldclockmult = pccore.multiple;
 
+	sound_sync_before_clock_change();
 	pccore.multiple = newClockMul;
 	pccore.maxmultiple = newClockMul;
 	pccore.realclock = pccore.baseclock * pccore.multiple;

@@ -37,7 +37,7 @@ extern "C" {
 void S98_init(void);
 void S98_trash(void);
 BRESULT S98_open(const OEMCHAR *filename);
-void S98_close(void);
+BRESULT S98_close(void);
 void S98_put(REG8 module, UINT addr, REG8 data);
 void S98_sync(void);
 void S98_changeclock(void);

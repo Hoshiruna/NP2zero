@@ -1,0 +1,127 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <SolidColorBrush x:Key="SettingsBorder" Color="#B6B6B6" />
+    <SolidColorBrush x:Key="SettingsSecondaryText" Color="#536174" />
+  </Styles.Resources>
+
+  <Style Selector="TabItem">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="12,3" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="TabItem[TabStripPlacement=Left]">
+    <Setter Property="Width" Value="112" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.page">
+    <Setter Property="Background" Value="White" />
+    <Setter Property="BorderBrush" Value="{StaticResource SettingsBorder}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+  </Style>
+  <Style Selector="Border.page > ScrollViewer">
+    <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="StackPanel.options">
+    <Setter Property="Margin" Value="18,0,16,12" />
+    <Setter Property="Spacing" Value="3" />
+  </Style>
+  <Style Selector="TextBlock.section">
+    <Setter Property="Margin" Value="-10,11,0,2" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="Foreground" Value="{StaticResource SettingsSecondaryText}" />
+  </Style>
+  <Style Selector="TextBlock.note">
+    <Setter Property="Foreground" Value="{StaticResource SettingsSecondaryText}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="SelectableTextBlock.issue">
+    <Setter Property="Foreground" Value="#922C25" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Grid.fields">
+    <Setter Property="RowSpacing" Value="3" />
+    <Setter Property="ColumnSpacing" Value="5" />
+  </Style>
+  <Style Selector="Grid.fields > TextBlock">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button, ComboBox, TextBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderBrush" Value="{StaticResource SettingsBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="MinHeight" Value="23" />
+    <Setter Property="Padding" Value="5,1" />
+  </Style>
+  <Style Selector="TextBox">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button, ComboBox">
+    <Setter Property="Background" Value="#E4E4E4" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="MinWidth" Value="70" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="23" />
+    <Setter Property="Padding" Value="5,2" />
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="MinHeight" Value="21" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel Orientation="Horizontal" Spacing="5" Background="Transparent">
+          <Border Width="14" Height="14" BorderThickness="1" BorderBrush="#666666" Background="White">
+            <Path Stroke="#151515" StrokeThickness="1.5" Data="M 1,6 L 4.5,10 L 11,2" />
+          </Border>
+          <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"
+                            RecognizesAccessKey="True" />
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="CheckBox:unchecked /template/ Path">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="CheckBox:disabled">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="CheckBox:pointerover /template/ Border">
+    <Setter Property="Background" Value="#E5F1FB" />
+    <Setter Property="BorderBrush" Value="#0078D7" />
+  </Style>
+
+  <Style Selector="Slider">
+    <Setter Property="Minimum" Value="0" />
+    <Setter Property="IsSnapToTickEnabled" Value="True" />
+    <Setter Property="TickFrequency" Value="1" />
+    <Setter Property="SmallChange" Value="1" />
+    <Setter Property="Height" Value="27" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="TickPlacement" Value="BottomRight" />
+  </Style>
+  <Style Selector="Slider /template/ Thumb">
+    <Setter Property="MaxWidth" Value="15" />
+    <Setter Property="MaxHeight" Value="15" />
+  </Style>
+  <!-- Space the tick marks independently of the slider step. -->
+  <Style Selector="Slider[Maximum=100] /template/ TickBar">
+    <Setter Property="TickFrequency" Value="10" />
+  </Style>
+  <Style Selector="Slider[Maximum=200] /template/ TickBar">
+    <Setter Property="TickFrequency" Value="20" />
+  </Style>
+  <Style Selector="Slider[Maximum=128] /template/ TickBar">
+    <Setter Property="TickFrequency" Value="16" />
+  </Style>
+  <Style Selector="TextBlock.level">
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Margin" Value="0,0,0,3" />
+  </Style>
+</Styles>

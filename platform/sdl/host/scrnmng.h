@@ -39,7 +39,7 @@ void scrnmng_setwidth(int posx, int width);
 #define scrnmng_setextend(e)
 void scrnmng_setheight(int posy, int height);
 const SCRNSURF *scrnmng_surflock(void);
-void scrnmng_surfunlock(const SCRNSURF *surf);
+void scrnmng_surfunlock(const SCRNSURF* surf, const UINT8* dirty);
 
 BOOL scrnmng_isfullscreen(void);
 #define	scrnmng_haveextend()	(0)
@@ -54,9 +54,13 @@ RGB16 scrnmng_makepal16(RGB32 pal32);
 BRESULT scrnmng_create(void *child);
 SDL_Window *scrnmng_window(void);
 void scrnmng_setmode(UINT8 mode);
+BOOL scrnmng_set_window_scale(int eighths);
 BOOL scrnmng_failed(void);
 void scrnmng_device_lost(void);
 void scrnmng_reset_texture(void);
+void scrnmng_defer_present(void);
+void scrnmng_flush_present(void);
+void scrnmng_repaint(void);
 BOOL scrnmng_map_point(float x, float y, int *px, int *py);
 void scrnmng_destroy(void);
 
@@ -79,6 +83,9 @@ void scrnmng_updatefsres(void);
 void scrnmng_blthdc(void);
 void scrnmng_bltwab(void);
 BRESULT scrnmng_copy_bmp(UINT8 *dst, int stride);
+bool scrnmng_save_bmp(const char* path);
+void scrnmng_forget_frames(void);
+int scrnmng_copy_bgra(int source, UINT8* data, int capacity, int* width, int* height);
 
 #ifdef __cplusplus
 }

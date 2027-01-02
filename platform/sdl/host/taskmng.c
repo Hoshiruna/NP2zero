@@ -26,30 +26,54 @@ void taskmng_exit(void) {
 	task_avail = FALSE;
 }
 
+#if defined(NP2_HOST_SHARED)
+void taskmng_request_exit(void)
+{
+	/* Route guest poweroff through the desktop's cancellable close path. */
+	SDL_Event quit = { 0 };
+	quit.type = SDL_EVENT_QUIT;
+	inputmng_event(&quit);
+}
+#endif
+
 void taskmng_rol(void) {
 	SDL_Event event;
+	BOOL repaint = FALSE;
 	inputmng_sync_focus();
 	while (task_avail && SDL_PollEvent(&event)) {
 		switch (event.type) {
 			case SDL_EVENT_RENDER_TARGETS_RESET:
+				scrnmng_update();
+				repaint = FALSE;
+				break;
 			case SDL_EVENT_WINDOW_EXPOSED:
 			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-				scrnmng_update();
+			case SDL_EVENT_WINDOW_RESTORED:
+				repaint = TRUE;
 				break;
 			case SDL_EVENT_RENDER_DEVICE_LOST:
 				scrnmng_device_lost();
 				break;
 			case SDL_EVENT_RENDER_DEVICE_RESET:
 				scrnmng_reset_texture();
+				repaint = FALSE;
 				break;
 			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			case SDL_EVENT_QUIT:
+#if defined(NP2_HOST_SHARED)
+				/* The desktop can cancel close while finishing a print job or saving the session. */
+				inputmng_event(&event);
+#else
 				taskmng_exit();
+#endif
 				break;
 			default:
 				inputmng_event(&event);
 				break;
 		}
+	}
+	if(task_avail && repaint) {
+		scrnmng_repaint();
 	}
 }
 

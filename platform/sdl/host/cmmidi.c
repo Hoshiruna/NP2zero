@@ -1,15 +1,17 @@
 #include "compiler.h"
 
 #include "np2.h"
+#include "host_internal.h"
+#include "midi_input.h"
 #include "commng.h"
 #include <common/mimpidef.h>
+#include <common/generic/keydisp.h>
 #include <audio/sound.h>
 #include <cpucore.h>
 #include <pccore.h>
 
 #if defined(_WIN32)
 #include <mmsystem.h>
-#include "host_internal.h"
 #else
 #include <errno.h>
 #include <fcntl.h>
@@ -73,11 +75,9 @@ enum {
 
 enum {
 	MIDI_BUFFER		= (1 << 10),
-	MIDIIN_MAX		= 4,
 
 	CMMIDI_MIDIOUT		= 0x01,
 	CMMIDI_MIDIIN		= 0x02,
-	CMMIDI_MIDIINSTART	= 0x04,
 	CMMIDI_VERMOUTH		= 0x08,
 
 	MIDICTRL_READY		= 0,
@@ -100,17 +100,15 @@ typedef struct {
 } _MIDICH, *MIDICH;
 
 #if defined(_WIN32)
-typedef HMIDIIN MidiInput;
 typedef HMIDIOUT MidiOutput;
 #else
-typedef int MidiInput;
 typedef int MidiOutput;
 #endif
 
 struct _cmmidi {
 	int opened;
 	void (*outfn)(CMMIDI self, UINT32 msg, UINT cnt);
-	MidiInput hmidiin;
+	MidiInput* hmidiin;
 	MidiOutput hmidiout;
 	Uint64 next_write_ns;
 	MIDIHDL		vermouth;
@@ -127,11 +125,6 @@ struct _cmmidi {
 
 	UINT8		def_en;
 	MIMPIDEF	def;
-
-	UINT		recvpos;
-	UINT		recvsize;
-	UINT8		recvbuf[MIDI_BUFFER];
-	UINT8		midiinbuf[MIDI_BUFFER];
 
 #if defined(VAEG_FIX)
 	BYTE		rsflag;		// RS-232C bit5..RTS bit1..DTR
@@ -150,6 +143,36 @@ static UINT8 midictrlindex[128];
 
 
 // ----
+
+#if defined(_WIN32)
+static const char midi_mapper[] = "MIDI MAPPER";
+
+static bool output_name(UINT id, char* name)
+{
+	MIDIOUTCAPSW caps;
+	if(midiOutGetDevCapsW(id, &caps, sizeof(caps)) != MMSYSERR_NOERROR) {
+		return false;
+	}
+	return WideCharToMultiByte(CP_UTF8, 0, caps.szPname, -1, name, MAX_PATH, NULL, NULL) > 1;
+}
+#endif
+
+void np2_sdl_list_midi_outputs(NP2HostVisitor visit)
+{
+#if defined(VERMOUTH_LIB) && !defined(NOSOUND)
+	visit(cmmidi_vermouth, "Vermouth");
+#endif
+#if defined(_WIN32)
+	visit(midi_mapper, "Windows default (MIDI Mapper)");
+	char name[MAX_PATH];
+	UINT count = midiOutGetNumDevs();
+	for(UINT id = 0; id < count; ++id) {
+		if(output_name(id, name)) {
+			visit(name, name);
+		}
+	}
+#endif
+}
 
 static MidiOutput getmidiout(const UINT device, const char *midiout) {
 #if defined(_WIN32)
@@ -177,52 +200,47 @@ static MidiOutput getmidiout(const UINT device, const char *midiout) {
 	devfile = np2oscfg.MIDIDEV[0];
 #endif
 
-	if (midiout && midiout[0] != '\0') {
-		if ((!milstr_cmp(midiout, cmmidi_midiout_device)) && devfile && devfile[0] != '\0') {
+	if(!midiout || !*midiout) {
+		return hmidiout;
+	}
+	bool legacy = !milstr_cmp(midiout, cmmidi_midiout_device) && devfile && *devfile;
 #if defined(_WIN32)
-			ret = midiOutOpen(&hmidiout, device_num, 0, 0, CALLBACK_NULL);
-			if (ret != MMSYSERR_NOERROR) {
-				np2_sdl_report_error("MIDI output", "Cannot open the MIDI output device.");
-				return NULL;
+	/* Old SDL profiles selected the mapper with a nonempty device path.
+		Win32 profiles store the mapper or the actual device name in the map. */
+	if(!legacy && milstr_cmp(midiout, midi_mapper)) {
+	#if defined(VERMOUTH_LIB)
+		if(!milstr_cmp(midiout, cmmidi_vermouth)) {
+			return NULL;
+		}
+	#endif
+		char name[MAX_PATH];
+		UINT count = midiOutGetNumDevs();
+		for(UINT id = 0; id < count; ++id) {
+			if(output_name(id, name) && !strcmp(name, midiout)) {
+				if(device_num != MIDI_MAPPER) {
+					return NULL;
+				}
+				device_num = id;
 			}
-#else
-			hmidiout = open(devfile, O_WRONLY | O_NONBLOCK);
-			if (hmidiout < 0) {
-				perror("getmidiout");
-			}
-#endif
+		}
+		if(device_num == MIDI_MAPPER) {
+			return NULL;
 		}
 	}
+	ret = midiOutOpen(&hmidiout, device_num, 0, 0, CALLBACK_NULL);
+	if(ret != MMSYSERR_NOERROR) {
+		np2_sdl_report_error("MIDI output", "Cannot open the MIDI output device.");
+		return NULL;
+	}
+#else
+	if(legacy) {
+		hmidiout = open(devfile, O_WRONLY | O_NONBLOCK);
+		if(hmidiout < 0) {
+			perror("getmidiout");
+		}
+	}
+#endif
 	return hmidiout;
-}
-
-static MidiInput getmidiin(const UINT device, const char *midiin) {
-#if defined(_WIN32)
-	MMRESULT ret;
-	HMIDIIN hmidiin = NULL;
-	UINT device_num = 0;
-#else
-	int hmidiin = -1;
-#endif
-
-	if (midiin && midiin[0] != '\0') {
-		if ((!milstr_cmp(midiin, cmmidi_midiin_device))
-		 && (np2oscfg.MIDIDEV[1][0] != '\0')) {
-#if defined(_WIN32)
-			ret = midiInOpen(&hmidiin, device_num, 0, 0, CALLBACK_NULL);
-			if (ret != MMSYSERR_NOERROR) {
-				np2_sdl_report_error("MIDI input", "Cannot open the MIDI input device.");
-				return NULL;
-			}
-#else
-			hmidiin = open(np2oscfg.MIDIDEV[1], O_RDONLY | O_NONBLOCK);
-			if (hmidiin < 0) {
-				perror("getmidiin");
-			}
-#endif
-		}
-	}
-	return hmidiin;
 }
 
 static UINT
@@ -231,7 +249,7 @@ module2number(const char *module)
 	int i;
 
 	for (i = 0; i < NELEMENTS(cmmidi_mdlname); i++) {
-		if (milstr_extendcmp(module, cmmidi_mdlname[i])) {
+		if(!milstr_extendcmp(module, cmmidi_mdlname[i])) {
 			return i;
 		}
 	}
@@ -410,7 +428,7 @@ midireset(CMMIDI midi)
 	work[1] = 0x7b;
 	work[2] = 0x00;
 	for (work[0] = 0xb0; work[0] < 0xc0; work[0]++) {
-		//keydisp_midi(work);
+		keydisp_midi(work);
 		(*midi->outfn)(midi, MIDIOUTS3(work), 3);
 	}
 }
@@ -449,13 +467,7 @@ midiread(COMMNG self, UINT8 *data)
 {
 	CMMIDI midi = (CMMIDI)(self + 1);
 
-	if (midi->recvsize > 0) {
-		midi->recvsize--;
-		*data = midi->recvbuf[midi->recvpos];
-		midi->recvpos = (midi->recvpos + 1) & (MIDI_BUFFER - 1);
-		return 1;
-	}
-	return 0;
+	return midi_input_read(midi->hmidiin, data);
 }
 
 static UINT
@@ -573,7 +585,6 @@ midiwrite(COMMNG self, UINT8 data)
 				mch->prog = midi->buffer[1];
 				break;
 			}
-			//keydisp_midi(midi->buffer);
 			(*midi->outfn)(midi, MIDIOUTS2(midi->buffer), 2);
 			midi->midictrl = MIDICTRL_READY;
 			return 2;
@@ -605,7 +616,7 @@ midiwrite(COMMNG self, UINT8 data)
 				mch->bend = LOADINTELWORD(midi->buffer + 1);
 				break;
 			}
-			//keydisp_midi(midi->buffer);
+			keydisp_midi(midi->buffer);
 			(*midi->outfn)(midi, MIDIOUTS3(midi->buffer), 3);
 			midi->midictrl = MIDICTRL_READY;
 			return 3;
@@ -696,15 +707,9 @@ midimsg(COMMNG self, UINT msg, INTPTR param)
 	return 0;
 }
 
-static void close_midi_devices(int opened, MidiInput input, MidiOutput output) {
-	if (opened & CMMIDI_MIDIIN) {
-#if defined(_WIN32)
-		midiInReset(input);
-		midiInClose(input);
-#else
-		close(input);
-#endif
-	}
+static void close_midi_devices(int opened, MidiInput* input, MidiOutput output)
+{
+	midi_input_close(input);
 	if (opened & CMMIDI_MIDIOUT) {
 #if defined(_WIN32)
 		midiOutReset(output);
@@ -752,19 +757,15 @@ cmmidi_create(const UINT device, const char *midiout, const char *midiin, const 
 	CMMIDI midi;
 	void (*outfn)(CMMIDI midi, UINT32 msg, UINT cnt);
 	MidiOutput hmidiout;
-	MidiInput hmidiin;
+	MidiInput* hmidiin;
 #if defined(VERMOUTH_LIB)
 	MIDIHDL vermouth = NULL;
 #endif
 	int opened = 0;
 
 	/* MIDI-IN */
-	hmidiin = getmidiin(device, midiin);
-#if defined(_WIN32)
-	if (hmidiin != NULL) {
-#else
-	if (hmidiin >= 0) {
-#endif
+	hmidiin = midi_input_open(device, midiin);
+	if(hmidiin) {
 		opened |= CMMIDI_MIDIIN;
 	}
 
@@ -795,6 +796,7 @@ cmmidi_create(const UINT device, const char *midiout, const char *midiin, const 
 	if (ret == NULL) {
 		goto cmcre_err2;
 	}
+	ZeroMemory(ret, sizeof(*ret));
 	ret->connect = COMCONNECT_MIDI;
 	ret->read = midiread;
 	ret->write = midiwrite;
@@ -830,6 +832,3 @@ cmcre_err2:
 cmcre_err1:
 	return NULL;
 }
-
-
-// ---- midiin callback

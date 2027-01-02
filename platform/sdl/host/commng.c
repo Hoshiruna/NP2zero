@@ -145,6 +145,12 @@ commng_create(UINT device, BOOL onReset)
 		cfg = NULL;
 		if (np2oscfg.jastsnd) {
 			ret = cmjasts_create();
+		} else if(np2oscfg.printer) {
+			static _COMMNG printer;
+			printer = com_nc;
+			printer.connect = COMCONNECT_PARALLEL;
+			printer.write = cmpara_write;
+			ret = &printer;
 		}
 		break;
 
@@ -156,11 +162,16 @@ commng_create(UINT device, BOOL onReset)
 		if ((cfg->port >= COMPORT_COM1)
 		 && (cfg->port <= COMPORT_COM4)) {
 			if(onReset) return NULL;
-			ret = cmserial_create(cfg->port - COMPORT_COM1 + 1, cfg->param, cfg->speed);
+			ret = cmserial_create(device, cfg->port, cfg->direct, cfg->param, cfg->speed);
 		} else if (cfg->port == COMPORT_MIDI) {
 			if(onReset) return NULL;
 			ret = cmmidi_create(device, cfg->mout, cfg->min, cfg->mdl);
 			if (ret) {
+				/* Serial ports routed to MIDI still call the serial transfer hooks. */
+				ret->writeretry = com_nc.writeretry;
+				ret->lastwritesuccess = com_nc.lastwritesuccess;
+				ret->beginblocktranster = com_nc.beginblocktranster;
+				ret->endblocktranster = com_nc.endblocktranster;
 				(*ret->msg)(ret, COMMSG_MIMPIDEFFILE, (INTPTR)cfg->def);
 				(*ret->msg)(ret, COMMSG_MIMPIDEFEN, (INTPTR)cfg->def_en);
 			}

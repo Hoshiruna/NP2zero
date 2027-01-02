@@ -58,6 +58,32 @@ REG8 memdbg32_process(void) {
 	return(MEMDBG32_FLAGDRAW);
 }
 
+	#if defined(NP2_HOST_SHARED)
+/* Inspect RAM directly. A guest page table can point at a device whose read
+	handler changes its state, even while the emulator is paused. */
+static const UINT8* table_page(UINT32 address)
+{
+	address &= CPU_PDE_BASEADDR_MASK;
+	if(address <= CPU_MEMWRITEMAX - CPU_PAGE_SIZE) {
+		return mem + address;
+	}
+	return memp_get_direct_host_page(address);
+}
+
+static void mark_large_page(UINT8* use, UINT32 entry)
+{
+	UINT first = (entry & CPU_PDE_4M_BASEADDR_MASK) >> 12;
+	UINT limit = MEMDBG32_MAXMEM * MEMDBG32_DATAPERLINE * 2;
+	for(UINT page = first; page < first + 1024 && page < limit; ++page) {
+		if(entry & CPU_PDE_ACCESS) {
+			use[page] = MEMDBG32_PALPAGE1;
+		} else if(!use[page]) {
+			use[page] = MEMDBG32_PALPAGE0;
+		}
+	}
+}
+	#endif
+
 BOOL memdbg32_paint(CMNVRAM *vram, CMNPALCNV cnv, BOOL redraw) {
 
 	UINT	mode;
@@ -99,9 +125,23 @@ BOOL memdbg32_paint(CMNVRAM *vram, CMNPALCNV cnv, BOOL redraw) {
 											memdbg32.pal[MEMDBG32_PALBDR]);
 	ZeroMemory(use, sizeof(use));
 	if (CPU_STAT_PAGING) {
+	#if defined(NP2_HOST_SHARED)
+		const UINT8* directory = table_page(CPU_STAT_PDE_BASE);
+	#endif
 		pdmax = 0;
 		for (i=0; i<1024; i++) {
+	#if defined(NP2_HOST_SHARED)
+			if(!directory) {
+				break;
+			}
+			pde = LOADINTELDWORD(directory + i * 4);
+			if((pde & CPU_PDE_PRESENT) && (CPU_CR4 & CPU_CR4_PSE) && (pde & CPU_PDE_PAGE_SIZE)) {
+				mark_large_page(use, pde);
+				continue;
+			}
+	#else
 			pde = cpu_memoryread_d(CPU_STAT_PDE_BASE + (i * 4));
+	#endif
 			if (pde & CPU_PDE_PRESENT) {
 				for (j=0; j<pdmax; j++) {
 					if (!((pde ^ pd[j]) & CPU_PDE_BASEADDR_MASK)) {
@@ -119,8 +159,18 @@ BOOL memdbg32_paint(CMNVRAM *vram, CMNPALCNV cnv, BOOL redraw) {
 		for (i=0; i<pdmax; i++) {
 			pde = pd[i];
 			pdea = pde & CPU_PDE_BASEADDR_MASK;
+	#if defined(NP2_HOST_SHARED)
+			const UINT8* table = table_page(pdea);
+			if(!table) {
+				continue;
+			}
+	#endif
 			for (j=0; j<1024; j++) {
+	#if defined(NP2_HOST_SHARED)
+				pte = LOADINTELDWORD(table + j * 4);
+	#else
 				pte = cpu_memoryread_d(pdea + (j * 4));
+	#endif
 				if ((pte & CPU_PTE_PRESENT) && (pte < 0x1000000/16*MEMDBG32_MAXMEM/128*MEMDBG32_DATAPERLINE)) {
 					if ((pde & CPU_PDE_ACCESS) && (pte & CPU_PTE_ACCESS)) {
 						use[pte >> 12] = MEMDBG32_PALPAGE1;

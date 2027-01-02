@@ -7,9 +7,19 @@
 #include "np2.h"
 #include "scrnmng.h"
 #include "sysmenu.h"
+#include <pccore.h>
+#include <audio/sound.h>
+#include <audio/fmboard.h>
 #include <keystat.h>
 #include <menu/base/menubase.h>
 #include <input/np2_input.h>
+#if defined(NP2_HOST_SHARED) && defined(SUPPORT_WAB) && defined(SUPPORT_CL_GD5430)
+	#include <video/wab/wab.h>
+	#include <video/wab/cirrus_vga_extern.h>
+#endif
+#if defined(_WIN32) && defined(NP2_HOST_SHARED)
+	#include "embedded_input.h"
+#endif
 
 static SDL_Window *window;
 static NP2Keyboard keyboard;
@@ -18,6 +28,23 @@ static BOOL paused;
 static BOOL menu_open;
 static BOOL capture_mouse;
 static int shortcuts;
+static float wheel_delta[2];
+static BOOL fast_forward_held;
+
+BOOL inputmng_fast_forward(void)
+{
+	return np2oscfg.NOWAIT || fast_forward_held;
+}
+
+static void hold_fast_forward(BOOL held)
+{
+	if(fast_forward_held != held) {
+		fast_forward_held = held;
+		if(!np2oscfg.NOWAIT) {
+			np2_sdl_reset_pacing();
+		}
+	}
+}
 
 #if defined(_WIN32) && defined(NP2_HOST_SHARED)
 static HWND child;
@@ -38,7 +65,7 @@ static void sample_child_mouse(void) {
 	SDL_GetGlobalMouseState(&x, &y);
 	if (anchored && x == center.x && y == center.y)
 		return;
-	if (anchored && anchor.x == center.x && anchor.y == center.y) {
+	if(!embedded_input_raw() && anchored && anchor.x == center.x && anchor.y == center.y) {
 		SDL_Event motion;
 		SDL_zero(motion);
 		motion.type = SDL_EVENT_MOUSE_MOTION;
@@ -71,13 +98,22 @@ static void update_capture(void) {
 		return;
 	bool active = focused && !paused && !menu_open;
 	if (!active) {
+		hold_fast_forward(FALSE);
 		np2_keyboard_release(&keyboard, send_key);
+		SDL_zero(wheel_delta);
 		mousemng_reset();
 	}
 	joymng_suspend(!active);
+#if defined(NP2_HOST_SHARED)
+	if(np2oscfg.syskhook && !SDL_SetWindowKeyboardGrab(window, active)) {
+		SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "Keyboard grab: %s", SDL_GetError());
+	}
+#endif
 #if defined(_WIN32) && defined(NP2_HOST_SHARED)
 	if (child) {
 		BOOL hide = active && capture_mouse;
+		embedded_input_update(active && np2oscfg.syskhook && !SDL_GetWindowKeyboardGrab(window),
+			hide && np2oscfg.rawmouse);
 		if (hide != cursor_hidden) {
 			if (!(hide ? SDL_HideCursor() : SDL_ShowCursor())) {
 				np2_sdl_report_error("SDL3 mouse capture", SDL_GetError());
@@ -105,6 +141,11 @@ void inputmng_sync_focus(void) {
 #if defined(_WIN32) && defined(NP2_HOST_SHARED)
 	if (!child)
 		return;
+	if(embedded_input_lost_focus() && focused) {
+		focused = FALSE;
+		SDL_ResetKeyboard();
+		update_capture();
+	}
 	BOOL active = GetFocus() == child && GetForegroundWindow() == GetAncestor(child, GA_ROOT);
 	if (focused != active) {
 		focused = active;
@@ -122,6 +163,9 @@ void inputmng_init(SDL_Window *target) {
 	if (SDL_GetWindowFlags(target) & SDL_WINDOW_EXTERNAL)
 		child = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(target),
 		                                     SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+	if(child && (np2oscfg.rawmouse || np2oscfg.syskhook)) {
+		embedded_input_init(child);
+	}
 #endif
 	window = target;
 	focused = (SDL_GetWindowFlags(target) & SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -130,6 +174,9 @@ void inputmng_init(SDL_Window *target) {
 	shortcuts = 0;
 #if defined(NP2_HOST_SHARED)
 	capture_mouse = FALSE;
+	#if defined(_WIN32)
+	SDL_SetHint(SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4, "0");
+	#endif
 #else
 	capture_mouse = TRUE;
 #endif
@@ -143,6 +190,8 @@ void inputmng_deinit(void) {
 	update_capture();
 	joymng_deinitialize();
 #if defined(_WIN32) && defined(NP2_HOST_SHARED)
+	embedded_input_deinit();
+	SDL_ResetHint(SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4);
 	child = NULL;
 #endif
 	window = NULL;
@@ -153,8 +202,14 @@ void inputmng_set_paused(BOOL value) {
 	update_capture();
 }
 
+BOOL inputmng_can_drag_window(void)
+{
+	return !capture_mouse && !np2oscfg.mouse_nc && !menu_open && !scrnmng_isfullscreen();
+}
+
 void inputmng_set_capture(BOOL enabled) {
 	capture_mouse = enabled;
+	SDL_zero(wheel_delta);
 	mousemng_reset();
 	update_capture();
 }
@@ -193,9 +248,51 @@ static void menu_key(SDL_Scancode key) {
 
 #endif
 
+#if defined(NP2_HOST_SHARED)
+static bool handle_f12(bool down)
+{
+	switch(np2oscfg.f12copy) {
+		case NP2_F12_CAPTURE:
+			if(down) {
+				shortcuts ^= NP2_HOST_CAPTURE;
+			}
+			return true;
+		case NP2_F12_HOLD:
+			hold_fast_forward(down);
+			return true;
+		case NP2_F12_TOGGLE:
+			if(down) {
+				shortcuts ^= NP2_HOST_TOGGLE_NOWAIT;
+			}
+			return true;
+		case NP2_F12_RELAY:
+	#if defined(SUPPORT_WAB) && defined(SUPPORT_CL_GD5430)
+			if(down && np2clvga.enabled && cirrusvga_opaque) {
+				np2wab_setRelayState(np2wab.relay ? 0 : 1);
+			}
+	#endif
+			return true;
+		case NP2_F12_NONE:
+			return true;
+		default:
+			return false;
+	}
+}
+#endif
+
 static void keyboard_event(const SDL_KeyboardEvent *key) {
 	if (key->repeat)
 		return;
+#if defined(NP2_HOST_SHARED)
+	if(key->scancode == SDL_SCANCODE_F12 && handle_f12(key->down)) {
+		return;
+	}
+	if(np2oscfg.syskhook && key->down && key->scancode == SDL_SCANCODE_SCROLLLOCK &&
+		(key->mod & SDL_KMOD_CTRL) && (key->mod & SDL_KMOD_ALT)) {
+		np2_host_send_cad();
+		return;
+	}
+#endif
 	if (key->down) {
 #if !defined(NP2_HOST_SHARED)
 		if (key->scancode == SDL_SCANCODE_F11) {
@@ -214,11 +311,11 @@ static void keyboard_event(const SDL_KeyboardEvent *key) {
 			return;
 		}
 #endif
-		/* Reserve the system modifier for desktop shortcuts. */
-		if (key->mod & SDL_KMOD_GUI)
+		if(!np2oscfg.syskhook && (key->mod & SDL_KMOD_GUI)) {
 			return;
+		}
 	}
-	uint8_t code = key->down ? sdlkbd_translate(key->scancode) : 0;
+	uint8_t code = key->down ? sdlkbd_translate(key->scancode, key->mod) : 0;
 	np2_keyboard_event(&keyboard, key, code, send_key);
 }
 
@@ -258,16 +355,78 @@ static void mouse_button(const SDL_Event *event) {
 	}
 }
 
+static void step_mouse_speed(bool faster)
+{
+	static const int ratios[][2] = { { 1, 4 }, { 1, 3 }, { 1, 2 }, { 1, 1 }, { 3, 2 }, { 2, 1 }, { 3, 1 } };
+	int count = (int)SDL_arraysize(ratios);
+	for(int i = 0; i < count; ++i) {
+		const int* ratio = ratios[faster ? i : count - 1 - i];
+		int difference = ratio[0] * np2oscfg.mousediv - ratio[1] * np2oscfg.mousemul;
+		if(faster ? difference > 0 : difference < 0) {
+			np2oscfg.mousemul = (SINT16)ratio[0];
+			np2oscfg.mousediv = (SINT16)ratio[1];
+			break;
+		}
+	}
+}
+
+static void mouse_wheel(const SDL_MouseWheelEvent* wheel)
+{
+	enum
+	{
+		VOLUME = 1,
+		SPEED,
+		ARROWS,
+		ROLL
+	};
+	bool modified = (SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT)) != 0;
+	UINT8 action = modified ? np2oscfg.wheelac2 : np2oscfg.wheelact;
+	if(menu_open || !action) {
+		return;
+	}
+
+	float* delta = &wheel_delta[modified];
+	*delta += wheel->direction == SDL_MOUSEWHEEL_FLIPPED ? -wheel->y : wheel->y;
+	int steps = (int)*delta;
+	*delta -= steps;
+	if(!steps) {
+		return;
+	}
+	if(action == VOLUME) {
+#if !defined(DISABLE_SOUND)
+		np2cfg.vol_master = (UINT8)SDL_clamp(np2cfg.vol_master + steps * 2, 0, 100);
+		fmboard_updatevolume();
+#endif
+		return;
+	}
+
+	bool up = steps > 0;
+	for(int i = 0; i < SDL_abs(steps); ++i) {
+		if(action == SPEED) {
+			step_mouse_speed(up);
+			continue;
+		}
+		/* Roll Down scrolls the page up on the PC-98. */
+		UINT8 code = action == ROLL ? (up ? 0x37 : 0x36) : (up ? 0x3a : 0x3d);
+		if(!keyboard.references[code]) {
+			send_key(code, true);
+			send_key(code, false);
+		}
+	}
+}
+
 void inputmng_event(const SDL_Event *event) {
 	if (event->type == SDL_EVENT_JOYSTICK_REMOVED) {
 		joymng_removed(event->jdevice.which);
 		return;
 	}
 #if defined(_WIN32) && defined(NP2_HOST_SHARED)
-	if (child &&
-	    (event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-	     event->type == SDL_EVENT_WINDOW_FOCUS_GAINED))
+	if(child &&
+		((capture_mouse && event->type == SDL_EVENT_MOUSE_MOTION) ||
+			event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+			event->type == SDL_EVENT_WINDOW_FOCUS_GAINED)) {
 		return;
+	}
 #endif
 	if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
 	    event->type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
@@ -276,6 +435,10 @@ void inputmng_event(const SDL_Event *event) {
 		return;
 	}
 #if defined(NP2_HOST_SHARED)
+	if(event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event->type == SDL_EVENT_QUIT) {
+		shortcuts |= NP2_HOST_CLOSE;
+		return;
+	}
 	if (menu_open)
 		return;
 	/* The child HWND receives key events even when the guest is paused. */
@@ -285,19 +448,26 @@ void inputmng_event(const SDL_Event *event) {
 			shortcuts |= NP2_HOST_MENU;
 			return;
 		}
-		if (key == SDL_SCANCODE_F12) {
-			shortcuts ^= NP2_HOST_CAPTURE;
-			return;
-		}
-		if (key == SDL_SCANCODE_RETURN && (event->key.mod & SDL_KMOD_ALT)) {
-			shortcuts ^= NP2_HOST_FULLSCREEN;
-			return;
+		if(event->key.mod & SDL_KMOD_ALT) {
+			if(key == SDL_SCANCODE_RETURN && (np2oscfg.shortcut & 1)) {
+				shortcuts ^= NP2_HOST_FULLSCREEN;
+				return;
+			}
+			if(key == SDL_SCANCODE_F4 && (np2oscfg.shortcut & 2)) {
+				shortcuts |= NP2_HOST_CLOSE;
+				return;
+			}
 		}
 	}
-	if (!capture_mouse &&
-	    (event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-	     event->type == SDL_EVENT_MOUSE_BUTTON_UP))
+	if(focused && event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_MIDDLE) {
+		shortcuts ^= NP2_HOST_CAPTURE;
 		return;
+	}
+	if(!capture_mouse && !np2oscfg.mouse_nc &&
+		(event->type == SDL_EVENT_MOUSE_MOTION || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+			event->type == SDL_EVENT_MOUSE_BUTTON_UP || event->type == SDL_EVENT_MOUSE_WHEEL)) {
+		return;
+	}
 #endif
 	if (!focused || paused)
 		return;
@@ -315,6 +485,9 @@ void inputmng_event(const SDL_Event *event) {
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		mouse_button(event);
+		break;
+	case SDL_EVENT_MOUSE_WHEEL:
+		mouse_wheel(&event->wheel);
 		break;
 	}
 }

@@ -84,6 +84,9 @@
     <ClCompile Include="..\..\shared\runtime\np2_tickcount.c"><Filter>shared\runtime</Filter></ClCompile>
     <ClCompile Include="..\..\shared\runtime\np2_waitqueue.c"><Filter>shared\runtime</Filter></ClCompile>
     <ClCompile Include="..\host\cmmidi.c"><Filter>sdl\host</Filter></ClCompile>
+    <ClCompile Include="..\host\midi_input.c"><Filter>sdl\host</Filter></ClCompile>
+    <ClCompile Include="..\host\cmpara.c"><Filter>sdl\host</Filter></ClCompile>
+    <ClCompile Include="..\host\panels.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\cmserial.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\commng.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\dosio.c"><Filter>sdl\host</Filter></ClCompile>
@@ -92,6 +95,7 @@
     <ClCompile Include="..\host\host.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\ini.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\inputmng.c"><Filter>sdl\host</Filter></ClCompile>
+    <ClCompile Include="..\host\embedded_input.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\joymng.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\kbtrans.c"><Filter>sdl\host</Filter></ClCompile>
     <ClCompile Include="..\host\mousemng.c"><Filter>sdl\host</Filter></ClCompile>
@@ -727,6 +731,7 @@
     <ClInclude Include="..\..\shared\runtime\np2_tickcount.h"><Filter>shared\runtime</Filter></ClInclude>
     <ClInclude Include="..\..\shared\runtime\np2_waitqueue.h"><Filter>shared\runtime</Filter></ClInclude>
     <ClInclude Include="..\host\cmmidi.h"><Filter>sdl\host</Filter></ClInclude>
+    <ClInclude Include="..\host\midi_input.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\cmpara.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\cmserial.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\commng.h"><Filter>sdl\host</Filter></ClInclude>
@@ -735,6 +740,7 @@
     <ClInclude Include="..\host\host_internal.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\ini.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\inputmng.h"><Filter>sdl\host</Filter></ClInclude>
+    <ClInclude Include="..\host\embedded_input.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\joymng.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\kbdmng.h"><Filter>sdl\host</Filter></ClInclude>
     <ClInclude Include="..\host\kbtrans.h"><Filter>sdl\host</Filter></ClInclude>

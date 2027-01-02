@@ -10,85 +10,233 @@
 			"np2mt.h": "c",
 			"cpu.h": "c",
 			"pc9861k.h": "c"
+		},
+		"files.exclude": {
+			"**/.vs": true,
+			"**/ipch": true,
+			"**/CMakeFiles": true,
+			"**/vcpkg_installed": true,
+			"out": true,
+			"build": true,
+			"build-*": true,
+			"build_*": true,
+			"cmake-build-*": true,
+			"bin": true,
+			"obj": true,
+			"Debug": true,
+			"Release": true,
+			"RelWithDebInfo": true,
+			"MinSizeRel": true,
+			"platform/avalonia/bin": true,
+			"platform/avalonia/obj": true,
+			"platform/avalonia/publish": true,
+			"platform/sdl/windows/bin": true,
+			"platform/sdl/windows/obj": true
+		},
+		"files.watcherExclude": {
+			"**/.vs/**": true,
+			"**/vcpkg_installed/**": true,
+			"**/platform/avalonia/bin/**": true,
+			"**/platform/avalonia/obj/**": true,
+			"**/platform/sdl/windows/bin/**": true,
+			"**/platform/sdl/windows/obj/**": true,
+			"**/out/**": true,
+			"**/build_*/**": true,
+			"**/cmake-build-*/**": true
+		},
+		"dotnet.defaultSolution": "NP2zero.slnx",
+		"C_Cpp.default.intelliSenseMode": "windows-msvc-x64",
+		"C_Cpp.default.cStandard": "c11",
+		"C_Cpp.default.cppStandard": "c++17",
+		"C_Cpp.default.includePath": [
+			"${workspaceFolder}/platform/sdl/windows",
+			"${workspaceFolder}/platform/sdl/host",
+			"${workspaceFolder}/src/cpu/i386c",
+			"${workspaceFolder}/src/cpu/i386c/ia32",
+			"${workspaceFolder}/src",
+			"${workspaceFolder}/src/core",
+			"${workspaceFolder}/platform/sdl",
+			"${workspaceFolder}/platform/shared",
+			"${workspaceFolder}/platform/sdl/windows/obj/vcpkg_installed/x64-windows/x64-windows/include"
+		],
+		"C_Cpp.default.forcedInclude": [
+			"${workspaceFolder}/platform/sdl/windows/compiler.h"
+		],
+		"C_Cpp.default.defines": [
+			"WIN32",
+			"_WINDOWS",
+			"_CRT_SECURE_NO_WARNINGS",
+			"_CRT_NONSTDC_NO_WARNINGS",
+			"_DEBUG",
+			"BIOS_IO_EMULATION",
+			"OSLANG_UTF8",
+			"SUPPORT_8BPP",
+			"SUPPORT_16BPP",
+			"SUPPORT_24BPP",
+			"SUPPORT_32BPP",
+			"SUPPORT_CL_GD5430",
+			"SUPPORT_CRT15KHZ",
+			"SUPPORT_FAST_MEMORYCHECK",
+			"SUPPORT_FMGEN",
+			"SUPPORT_GPIB",
+			"SUPPORT_HRTIMER",
+			"SUPPORT_KAI_IMAGES",
+			"SUPPORT_LARGE_HDD",
+			"SUPPORT_NORMALDISP",
+			"SUPPORT_PC9861K",
+			"SUPPORT_PX",
+			"SUPPORT_RESUME",
+			"SUPPORT_RS232C_FIFO",
+			"SUPPORT_S98",
+			"SUPPORT_EMU_SOUNDBIOS",
+			"SUPPORT_SCSI",
+			"SUPPORT_HOSTDRV",
+			"SUPPORT_SMPU98",
+			"SUPPORT_SOFTKBD=0",
+			"SUPPORT_SOUND_SB16",
+			"SUPPORT_STATSAVE=10",
+			"SUPPORT_UTF8",
+			"SUPPORT_V30EXT",
+			"SUPPORT_V30ORIGINAL",
+			"SUPPORT_VIDEOFILTER",
+			"SUPPORT_VPCVHD",
+			"SUPPORT_WAB",
+			"USE_MAME",
+			"USE_MAME_BSD",
+			"VAEG_FIX",
+			"VERMOUTH_LIB",
+			"SUPPORT_PNG",
+			"SUPPORT_NVL_IMAGES",
+			"CPUCORE_IA32",
+			"IA32_PAGING_EACHSIZE",
+			"IA32_REBOOT_ON_PANIC",
+			"SUPPORT_CRT31KHZ",
+			"SUPPORT_PC9801_119",
+			"SUPPORT_PC9821",
+			"SUPPORT_IDEIO",
+			"SUPPORT_LARGE_MEMORY",
+			"SUPPORT_FPU_DOSBOX2_COMPATIBLE",
+			"SUPPORT_PEGC",
+			"SUPPORT_VGA_MODEX",
+			"SUPPORT_GAMEPORT",
+			"SUPPORT_IDEIO_48BIT",
+			"SUPPORT_FPU_SOFTFLOAT3",
+			"SUPPORT_PCI",
+			"USE_FPU",
+			"USE_MMX",
+			"USE_3DNOW",
+			"USE_SSE",
+			"USE_SSE2",
+			"USE_SSE3",
+			"USE_SSSE3",
+			"USE_SSE4_1",
+			"USE_SSE4_2",
+			"USE_SSE4A",
+			"USE_TSC",
+			"USE_FASTPAGING",
+			"USE_VME",
+			"SUPPORT_MEMDBG32",
+			"USE_CPU_MODRMPREFETCH",
+			"USE_CPU_INLINEINST",
+			"USE_CPU_DIRECTREG",
+			"USE_CPU_EIPMASK",
+			"NP2_SDL",
+			"SUPPORT_BMS",
+			"OSLINEBREAK_CRLF",
+			"SUPPORT_NET",
+			"SUPPORT_LGY98",
+			"SUPPORT_SDL_TTF",
+			"USE_SDL=3",
+			"NP2_HOST_SHARED",
+			"SDL_MAIN_HANDLED",
+			"NP2KAI_GIT_TAG=\"0.86.0.22\"",
+			"NP2KAI_GIT_HASH=\"unknown\""
+		],
+		"C_Cpp.formatting": "clangFormat",
+		"C_Cpp.clang_format_style": "file",
+		"[c]": {
+			"editor.defaultFormatter": "ms-vscode.cpptools"
+		},
+		"[cpp]": {
+			"editor.defaultFormatter": "ms-vscode.cpptools"
+		},
+		"cmake.configureOnOpen": false,
+		"explorer.fileNesting.enabled": true,
+		"explorer.fileNesting.patterns": {
+			"*.axaml": "${capture}.axaml.cs"
 		}
 	},
 	"tasks": {
 		"version": "2.0.0",
 		"tasks": [
 			{
-				"label": "Build: SDL Port",
+				"label": "CMake: Standalone SDL3 (non-MSVC)",
 				"type": "shell",
-				"command": "cmake -S . -B build_sdl -DBUILD_SDL=ON && cmake --build build_sdl -j$(nproc)",
-				"group": "build"
+				"command": "cmake -S . -B build_sdl -DBUILD_SDL=ON -DCMAKE_BUILD_TYPE=${input:configuration} && cmake --build build_sdl --config ${input:configuration} --target sdlnp21kai --parallel",
+				"options": {
+					"cwd": "${workspaceFolder}"
+				},
+				"windows": {
+					"options": {
+						"shell": {
+							"executable": "cmd.exe",
+							"args": [
+								"/d",
+								"/c"
+							]
+						},
+						"env": {
+							"PATH": "${env:SystemDrive}\\msys64\\ucrt64\\bin;${env:PATH}"
+						},
+						"cwd": "${workspaceFolder}"
+					},
+					"command": "cmake -S . -B build_sdl -G Ninja -DBUILD_SDL=ON -DCMAKE_BUILD_TYPE=${input:configuration} && cmake --build build_sdl --config ${input:configuration} --target sdlnp21kai --parallel"
+				},
+				"group": "build",
+				"problemMatcher": "$gcc"
 			},
 			{
-				"label": "Build: Windows Port",
+				"label": "CMake: Legacy Win32 (MSVC)",
 				"type": "shell",
-				"command": "cmake -S . -B build_win -DCMAKE_SYSTEM_NAME=Windows && cmake --build build_win -j$(nproc)",
-				"group": "build"
-			},
-			{
-				"label": "Debug Build: SDL Port",
-				"type": "shell",
-				"command": "cmake -S . -B build_sdl -DCMAKE_BUILD_TYPE=Debug -DBUILD_SDL=ON && cmake --build build_sdl -j$(nproc)",
-				"group": "build"
-			},
-			{
-				"label": "Debug Build: Windows Port",
-				"type": "shell",
-				"command": "cmake -S . -B build_win -DCMAKE_BUILD_TYPE=Debug -DCMAKE_SYSTEM_NAME=Windows && cmake --build build_win -j$(nproc)",
-				"group": "build"
-			}
-		]
-	},
-	"launch": {
-		"version": "0.2.0",
-		"configurations": [
-			{
-				"name": "Debug: SDL Port",
-				"type": "cppdbg",
-				"request": "launch",
-				"program": "${workspaceFolder}/build_sdl/sdlnp21kai",
-				"args": [],
-				"stopAtEntry": false,
-				"cwd": "${workspaceFolder}",
-				"environment": [],
-				"externalConsole": false,
-				"MIMode": "gdb",
-				"setupCommands": [
-					{
-						"description": "Enable pretty-printing for gdb",
-						"text": "-enable-pretty-printing",
-						"ignoreFailures": true
+				"command": "cmake -S . -B build_win -A x64 && cmake --build build_win --config ${input:configuration} --target NP21kai_windows --parallel",
+				"options": {
+					"cwd": "${workspaceFolder}"
+				},
+				"windows": {
+					"options": {
+						"shell": {
+							"executable": "cmd.exe",
+							"args": [
+								"/d",
+								"/c"
+							]
+						}
 					}
-				],
-				"preLaunchTask": "Debug Build: SDL Port"
-			},
+				},
+				"group": "build",
+				"problemMatcher": "$msCompile"
+			}
+		],
+		"inputs": [
 			{
-				"name": "Debug: Windows Port (Wine)",
-				"type": "cppdbg",
-				"request": "launch",
-				"program": "/usr/bin/wine",
-				"args": [
-					"${workspaceFolder}/build_win/np21kai.exe"
+				"id": "configuration",
+				"type": "pickString",
+				"description": "CMake build configuration",
+				"options": [
+					"Debug",
+					"Release"
 				],
-				"stopAtEntry": false,
-				"cwd": "${workspaceFolder}",
-				"environment": [],
-				"externalConsole": false,
-				"MIMode": "gdb"
+				"default": "Debug"
 			}
 		]
 	},
 	"extensions": {
 		"recommendations": [
-			"ms-vscode.cmake-tools",
-			"jbenden.c-cpp-flylint",
-			"eclipse-cdt.cdt-gdb-vscode",
-			"ms-ceintl.vscode-language-pack-ja",
-			"caponetto.vscode-diff-viewer",
-			"ms-python.python",
-			"shd101wyy.markdown-preview-enhanced"
+			"ms-vscode.cpptools",
+			"ms-dotnettools.csharp",
+			"ms-dotnettools.csdevkit",
+			"avaloniateam.vscode-avalonia",
+			"ms-vscode.cmake-tools"
 		]
 	}
 }

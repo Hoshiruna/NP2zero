@@ -14,6 +14,11 @@
 
 
 // ---- fdd
+enum
+{
+	HDM_BYTES = 1261568,
+	HD4_BYTES = 1474560
+};
 
 void newdisk_fdd(const OEMCHAR *fname, REG8 type, const OEMCHAR *label) {
 
@@ -40,7 +45,7 @@ void newdisk_123mb_fdd(const OEMCHAR *fname) {
 	
 	FILEH		fh;
 	char databuf[8192] = {0};
-	int fdsize = 1261568;
+	int fdsize = HDM_BYTES;
 
 	fh = file_create(fname);
 	if (fh != FILEH_INVALID) {
@@ -61,7 +66,7 @@ void newdisk_144mb_fdd(const OEMCHAR *fname) {
 	
 	FILEH		fh;
 	char databuf[8192] = {0};
-	int fdsize = 1474560;
+	int fdsize = HD4_BYTES;
 
 	fh = file_create(fname);
 	if (fh != FILEH_INVALID) {
@@ -98,8 +103,8 @@ static BRESULT writezero(FILEH fh, FILELEN size) {
 	return(SUCCESS);
 }
 
-static BRESULT writehddiplex2(FILEH fh, UINT ssize, FILELEN tsize, int blank, int *progress, int *cancel) {
-
+static BRESULT writehddiplex2(FILEH fh, UINT ssize, FILELEN tsize, int blank, int* progress, int* cancel, NEWDISKPROGRESS notify)
+{
 	UINT8	*work;
 	FILELEN	size;
 	FILELEN	progtotal;
@@ -108,6 +113,10 @@ static BRESULT writehddiplex2(FILEH fh, UINT ssize, FILELEN tsize, int blank, in
 	if(tsize < worksize) worksize = (int)tsize;
 	if(tsize > 1024*1024) worksize = 1024*1024;
 	if(tsize > 8*1024*1024) worksize = 8*1024*1024;
+	/* THD and Virtual98 request just the initial sector, including its signature. */
+	if(worksize < (int)ssize) {
+		worksize = (int)ssize;
+	}
 	if(worksize < sizeof(hdddiskboot)) worksize = sizeof(hdddiskboot);
 	work = (UINT8*)malloc(worksize);
 	if (!work) {
@@ -139,7 +148,7 @@ static BRESULT writehddiplex2(FILEH fh, UINT ssize, FILELEN tsize, int blank, in
 				return(FAILURE);
 			}
 			*progress = (UINT32)((progtotal - tsize) * 100 / progtotal);
-			if(*cancel){
+			if(*cancel || (notify && notify(*progress))) {
 				free(work);
 				return(FAILURE);
 			}
@@ -149,8 +158,7 @@ static BRESULT writehddiplex2(FILEH fh, UINT ssize, FILELEN tsize, int blank, in
 	return(SUCCESS);
 }
 static BRESULT writehddiplex(FILEH fh, UINT ssize, FILELEN tsize, int *progress, int *cancel) {
-	
-	return writehddiplex2(fh, ssize, tsize, 0, progress, cancel);
+	return writehddiplex2(fh, ssize, tsize, 0, progress, cancel, NULL);
 }
 static BRESULT writehddipl(FILEH fh, UINT ssize, FILELEN tsize) {
 
@@ -219,8 +227,8 @@ ndthd_err:
 	return;
 }
 
-void newdisk_nhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int *progress, int *cancel) {
-
+static void create_nhd(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int* progress, int* cancel, NEWDISKPROGRESS notify)
+{
 	FILEH	fh;
 	NHDHDR	nhd;
 	FILELEN	hddsize;
@@ -243,7 +251,7 @@ void newdisk_nhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT
 	STOREINTELWORD(nhd.sectors, S);
 	STOREINTELWORD(nhd.sectorsize, SS);
 	r = (file_write(fh, &nhd, sizeof(nhd)) == sizeof(nhd)) ? SUCCESS : FAILURE;
-	r |= writehddiplex2(fh, SS, (FILELEN)C * H * S * SS, blank, progress, cancel);
+	r |= writehddiplex2(fh, SS, (FILELEN)C * H * S * SS, blank, progress, cancel, notify);
 	file_close(fh);
 	if (r != SUCCESS) {
 		file_delete(fname);
@@ -252,6 +260,11 @@ void newdisk_nhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT
 ndnhd_err:
 	return;
 }
+void newdisk_nhd_ex_CHS(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int* progress, int* cancel)
+{
+	create_nhd(fname, C, H, S, SS, blank, progress, cancel, NULL);
+}
+
 void newdisk_nhd_ex(const OEMCHAR *fname, UINT hddsize, int blank, int *progress, int *cancel) {
 	
 	UINT32 C;
@@ -309,8 +322,8 @@ const SASIHDD	*sasi;
 ndhdi_err:
 	return;
 }
-void newdisk_hdi_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int *progress, int *cancel) {
-
+static void create_hdi(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int* progress, int* cancel, NEWDISKPROGRESS notify)
+{
 	FILEH	fh;
 	HDIHDR	hdi;
 	FILELEN	hddsize;
@@ -335,7 +348,7 @@ void newdisk_hdi_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT
 	STOREINTELDWORD(hdi.cylinders, C);
 	r = (file_write(fh, &hdi, sizeof(hdi)) == sizeof(hdi)) ? SUCCESS : FAILURE;
 	r |= writezero(fh, 4096 - sizeof(hdi));
-	r |= writehddiplex2(fh, SS, (FILELEN)C * H * S * SS, blank, progress, cancel);
+	r |= writehddiplex2(fh, SS, (FILELEN)C * H * S * SS, blank, progress, cancel, notify);
 	file_close(fh);
 	if (r != SUCCESS) {
 		file_delete(fname);
@@ -344,6 +357,11 @@ void newdisk_hdi_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT
 ndhdi_err:
 	return;
 }
+void newdisk_hdi_ex_CHS(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int blank, int* progress, int* cancel)
+{
+	create_hdi(fname, C, H, S, SS, blank, progress, cancel, NULL);
+}
+
 void newdisk_hdi_ex(const OEMCHAR *fname, UINT hddsize, int blank, int *progress, int *cancel) {
 	
 	UINT32 C;
@@ -391,7 +409,9 @@ ndvhd_err:
 	return;
 }
 
-void newdisk_hdn(const OEMCHAR *fname, UINT hddsize) {
+static FILELEN create_hdn(const OEMCHAR* fname, UINT hddsize, NEWDISKPROGRESS notify)
+{
+	int progress, cancel = 0;
 
 	FILEH	fh;
 	FILELEN	tmp;
@@ -416,24 +436,34 @@ void newdisk_hdn(const OEMCHAR *fname, UINT hddsize) {
 		tmp = tmp / (512 * 25 * 8) + 1;
 		tmp *= (512 * 25 * 8);
 	}
-	r = writezero(fh, tmp);
+	r = writehddiplex2(fh, 512, tmp, 1, &progress, &cancel, notify);
 	file_close(fh);
 	if (r != SUCCESS) {
 		file_delete(fname);
 	}
 
+	return tmp;
 ndhdn_err:
-	return;
+	return 0;
+}
+
+void newdisk_hdn(const OEMCHAR* fname, UINT hddsize)
+{
+	create_hdn(fname, hddsize, NULL);
 }
 
 #ifdef SUPPORT_VPCVHD
+enum
+{
+	VHD_BLOCK_BYTES = 0x00200000
+};
 const char vpcvhd_sig[] = "conectix";
 const char vpcvhd_sigDH[] = "cxsparse";
 const char vpcvhd_creator[] = "vpc ";
 const char vpcvhd_os[] = "Wi2k";
 
-void newdisk_vpcvhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int dynamic, int blank, int *progress, int *cancel) {
-
+static void create_vpcvhd(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int dynamic, int blank, int* progress, int* cancel, NEWDISKPROGRESS notify)
+{
 	FILEH   fh;
 	VPCVHDFOOTER    vpcvhd;
 	VPCVHDDDH		vpcvhd_dh;
@@ -475,7 +505,7 @@ void newdisk_vpcvhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, U
 	if(dynamic){
 		UINT32 blockcount; 
 		UINT32 i;
-		UINT32 blocksize = 0x00200000;
+		UINT32 blocksize = VHD_BLOCK_BYTES;
 		UINT32 nodata = 0xffffffff;
 		
 		STOREMOTOROLAQWORD(vpcvhd.DataOffset, (UINT64)(sizeof(VPCVHDFOOTER)));
@@ -499,10 +529,10 @@ void newdisk_vpcvhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, U
 		r |= (file_write(fh, &vpcvhd, sizeof(vpcvhd)) == sizeof(vpcvhd)) ? SUCCESS : FAILURE;
 		r |= (file_write(fh, &vpcvhd_dh, sizeof(vpcvhd_dh)) == sizeof(vpcvhd_dh)) ? SUCCESS : FAILURE;
 		for(i=0;i<blockcount;i++){
-			r |= (file_write(fh, &nodata, sizeof(UINT32))) ? SUCCESS : FAILURE;
+			r |= (file_write(fh, &nodata, sizeof(UINT32)) == sizeof(UINT32)) ? SUCCESS : FAILURE;
 			*progress = 100 * i / blockcount;
 		}
-		blockcount = 512 - (blockcount*4) % 512;
+		blockcount = (512 - (blockcount * 4) % 512) % 512;
 		nodata = 0;
 		for(i=0;i<blockcount;i++){
 			r |= (file_write(fh, &nodata, sizeof(UINT8))) ? SUCCESS : FAILURE;
@@ -512,7 +542,7 @@ void newdisk_vpcvhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, U
 		checksum = vpc_calc_checksum((UINT8*)(&vpcvhd), footerlen);
 		STOREMOTOROLADWORD(vpcvhd.CheckSum, checksum);
 
-		r = writehddiplex2(fh, SS, (FILELEN)origsize, blank, progress, cancel);
+		r = writehddiplex2(fh, SS, (FILELEN)origsize, blank, progress, cancel, notify);
 	}
 
 	r |= (file_write(fh, &vpcvhd, sizeof(vpcvhd)) == sizeof(vpcvhd)) ? SUCCESS : FAILURE;
@@ -525,6 +555,11 @@ void newdisk_vpcvhd_ex_CHS(const OEMCHAR *fname, UINT32 C, UINT16 H, UINT16 S, U
 vpcvhd_err:
 	return;
 }
+void newdisk_vpcvhd_ex_CHS(const OEMCHAR* fname, UINT32 C, UINT16 H, UINT16 S, UINT16 SS, int dynamic, int blank, int* progress, int* cancel)
+{
+	create_vpcvhd(fname, C, H, S, SS, dynamic, blank, progress, cancel, NULL);
+}
+
 void newdisk_vpcvhd_ex(const OEMCHAR *fname, UINT hddsize, int dynamic, int blank, int *progress, int *cancel) {
 	
 	UINT32 C;
@@ -544,3 +579,69 @@ void newdisk_vpcvhd(const OEMCHAR *fname, UINT hddsize) {
 	newdisk_vpcvhd_ex(fname, hddsize, 0, 0, &progress, &cancel);
 }
 #endif
+
+/* Return the expected length so callers can also detect a short buffered write
+	after the legacy image writers close their files. */
+FILELEN newdisk_create(const OEMCHAR* path, const char* format, UINT size_mb, UINT density,
+	const OEMCHAR* label, int blank, int dynamic, NEWDISKPROGRESS notify)
+{
+	int progress = 0, cancel = 0;
+	UINT32 cylinders;
+	UINT16 heads, sectors;
+	FILELEN bytes;
+
+	if(!strcmp(format, "d88")) {
+		if(density != (DISKTYPE_2DD << 4) && density != (DISKTYPE_2HD << 4) && density != ((DISKTYPE_2HD << 4) + 1)) {
+			return 0;
+		}
+		newdisk_fdd(path, (REG8)density, label);
+		return sizeof(_D88HEAD);
+	}
+	if(!strcmp(format, "hdm")) {
+		newdisk_123mb_fdd(path);
+		return HDM_BYTES;
+	}
+	if(!strcmp(format, "hd4")) {
+		newdisk_144mb_fdd(path);
+		return HD4_BYTES;
+	}
+	if(!strcmp(format, "thd") && size_mb >= 5 && size_mb <= 256) {
+		newdisk_thd(path, size_mb);
+		return 256 + MAX(256, sizeof(hdddiskboot));
+	}
+	if(!strcmp(format, "hdd") && size_mb >= 2 && size_mb <= 512) {
+		newdisk_vhd(path, size_mb);
+		return sizeof(VHDHDR) + MAX(256, sizeof(hdddiskboot));
+	}
+	if(!strcmp(format, "hdn")) {
+		return create_hdn(path, size_mb, notify);
+	}
+
+	/* Match the Windows dialog's whole-cylinder geometry. HDI stores the byte count in 32 bits. */
+	if(size_mb < 5 || size_mb > NHD_MAXSIZE) {
+		return 0;
+	}
+	heads = size_mb < 4351 ? 8 : 16;
+	sectors = size_mb < 4351 ? 17 : 63;
+	cylinders = (UINT32)((FILELEN)size_mb * 1024 * 1024 / heads / sectors / 512);
+	bytes = (FILELEN)cylinders * heads * sectors * 512;
+	if(!strcmp(format, "nhd")) {
+		create_nhd(path, cylinders, heads, sectors, 512, blank, &progress, &cancel, notify);
+		return sizeof(NHDHDR) + bytes;
+	}
+	if(!strcmp(format, "hdi") && size_mb <= 4095) {
+		create_hdi(path, cylinders, heads, sectors, 512, blank, &progress, &cancel, notify);
+		return 4096 + bytes;
+	}
+#ifdef SUPPORT_VPCVHD
+	if(!strcmp(format, "vhd")) {
+		create_vpcvhd(path, cylinders, heads, sectors, 512, dynamic, blank, &progress, &cancel, notify);
+		if(dynamic) {
+			FILELEN blocks = (bytes + VHD_BLOCK_BYTES - 1) / VHD_BLOCK_BYTES;
+			return 2 * sizeof(VPCVHDFOOTER) + sizeof(VPCVHDDDH) + ((blocks * 4 + 511) / 512) * 512;
+		}
+		return bytes + sizeof(VPCVHDFOOTER);
+	}
+#endif
+	return 0;
+}

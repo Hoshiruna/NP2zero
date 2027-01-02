@@ -398,6 +398,7 @@ PCSTAT pcstat = {3, TRUE, FALSE, FALSE};
 UINT8 soundrenewal = 0;
 //	BOOL	drawframe;
 UINT drawcount = 0;
+UINT64 executed_cycles = 0;
 //	BOOL	hardwarereset = FALSE;
 #if defined(SUPPORT_FMGEN)
 UINT8 enable_fmgen = 0;
@@ -429,9 +430,16 @@ void getbiospath(OEMCHAR *path, const OEMCHAR *fname, int maxlen) {
 
 // ----
 
+static UINT configured_multiplier(const NP2CFG* config)
+{
+	if(!config->multiple) {
+		return 1;
+	}
+	return MIN(config->multiple, CPU_MULTIPLE_MAX);
+}
+
 static void pccore_set(const NP2CFG *pConfig) {
   UINT8 model;
-  UINT32 multiple;
 #if defined(SUPPORT_LARGE_MEMORY)
   UINT16 extsize;
 #else
@@ -459,15 +467,9 @@ static void pccore_set(const NP2CFG *pConfig) {
     pccore.baseclock = PCBASECLOCK20; // 2.0MHz
     pccore.cpumode = CPUMODE_8MHZ;
   }
-  multiple = pConfig->multiple;
-  if (multiple == 0) {
-    multiple = 1;
-  } else if (multiple > CPU_MULTIPLE_MAX) {
-    multiple = CPU_MULTIPLE_MAX;
-  }
-  pccore.multiple = multiple;
+  pccore.multiple = configured_multiplier(pConfig);
   pccore.maxmultiple = pccore.multiple;
-  pccore.realclock = pccore.baseclock * multiple;
+  pccore.realclock = pccore.baseclock * pccore.multiple;
 
   // HDDの接続 (I/Oの使用状態が変わるので..
   if (pConfig->dipsw[1] & 0x20) {
@@ -852,7 +854,9 @@ void pccore_setdefault(void) {
 
   /* Merge latest specifications into the working base */
   np2cfg.BEEP_VOL = 2; /* Mid */
+#if defined(SUPPORT_FAST_MEMORYCHECK)
   np2cfg.memcheckspeed = 8; /* Fast memory check: ON */
+#endif
   np2cfg.ITF_WORK = 1; /* Ensure POST screen with BEEP */
   np2cfg.usecdecc = 1;
 
@@ -933,7 +937,7 @@ BRESULT pccore_init(void) {
   {
     uint8_t vf_i, vf_j;
 
-    hVFMng1 = VideoFilter_Init(640, 480, 25, 10);
+    hVFMng1 = VideoFilter_Init(SURFACE_WIDTH, SURFACE_HEIGHT, 25, 10);
     VideoFilterMng_LoadSetting(hVFMng1, np2cfg.vf1_enable, np2cfg.vf1_pcount,
                                np2cfg.vf1_pno);
     for (vf_j = 0; vf_j < np2cfg.vf1_pcount; vf_j++) {
@@ -1691,21 +1695,57 @@ void pccore_postevent(UINT32 event) { // yet!
   (void)event;
 }
 
+/* Keep device timers and pending events in step with the CPU clock. */
+static void update_device_clocks(UINT multiple)
+{
+	const UINT oldmultiple = pccore.multiple;
+	if(multiple == oldmultiple) {
+		return;
+	}
+	/* nevent_changeclock rescales the current CPU time slice. */
+	sound_sync_before_clock_change();
+	pccore.multiple = multiple;
+	pccore.realclock = pccore.baseclock * pccore.multiple;
+	pcm86_changeclock(oldmultiple);
+	nevent_changeclock(oldmultiple, pccore.multiple);
+	S98_changeclock();
+
+	sound_changeclock();
+	beep_changeclock();
+	mpu98ii_changeclock();
+#if defined(SUPPORT_SMPU98)
+	smpu98_changeclock();
+#endif
+	keyboard_changeclock();
+	mouseif_changeclock();
+	gdc_updateclock();
+}
+
+void pccore_set_multiplier(UINT multiple)
+{
+	pccore.maxmultiple = multiple ? multiple : configured_multiplier(&np2cfg);
+	update_device_clocks(pccore.maxmultiple);
+}
+
 #if defined(SUPPORT_ASYNC_CPU)
 ASYNCCPUSTAT pccore_asynccpustat = {0};
+static int latecount;
+static int latecount2;
+static unsigned int hltflag;
 void pccore_asynccpu_initialize(void) {
-  pccore_asynccpustat.drawskip = 1;
-  pccore_asynccpustat.nowait = 0;
-  pccore_asynccpustat.lastTimingValue = 0;
-  pccore_asynccpustat.asyncTarget = 0;
-  pccore_asynccpustat.lastTimingValid = 0;
-  pccore_asynccpustat.screendisp = 0;
-  pccore_asynccpustat.threshold_down = 2;
-  pccore_asynccpustat.threshold_up = 5;
-  memset(pccore_asynccpustat.clockUpTbl, 0,
-         sizeof(pccore_asynccpustat.clockUpTbl));
-  memset(pccore_asynccpustat.clockDownTbl, 0,
-         sizeof(pccore_asynccpustat.clockDownTbl));
+	latecount = 0;
+	latecount2 = 0;
+	hltflag = 0;
+	pccore_asynccpustat.drawskip = 1;
+	pccore_asynccpustat.nowait = 0;
+	pccore_asynccpustat.lastTimingValue = 0;
+	pccore_asynccpustat.asyncTarget = 0;
+	pccore_asynccpustat.lastTimingValid = 0;
+	pccore_asynccpustat.screendisp = 0;
+	pccore_asynccpustat.threshold_down = 2;
+	pccore_asynccpustat.threshold_up = 5;
+	memset(pccore_asynccpustat.clockUpTbl, 0, sizeof(pccore_asynccpustat.clockUpTbl));
+	memset(pccore_asynccpustat.clockDownTbl, 0, sizeof(pccore_asynccpustat.clockDownTbl));
 }
 void pccore_asynccpu_updatesettings(int asyncLevel) {
   int i;
@@ -1749,122 +1789,78 @@ void pccore_asynccpu_updatesettings(int asyncLevel) {
   pccore_asynccpustat.clockDownTbl[0] = 0;
   pccore_asynccpustat.clockUpTbl[0] = 1;
 }
-static void pccore_asynccpu() {
-  // 非同期CPU処理
-  static int latecount = 0;
-  static int latecount2 = 0;
-  static unsigned int hltflag = 0;
-  if (np2cfg.asynccpu && !pccore_asynccpustat.nowait) {
-    int remclkcnt = INT_MAX;
+static void pccore_asynccpu()
+{
+	// 非同期CPU処理
+	if(np2cfg.asynccpu && !pccore_asynccpustat.nowait) {
 
-    if (latecount2 == 0) {
-      if (latecount > 0) {
-        // latecount--;
-      } else if (latecount < 0) {
-        latecount++;
-      }
-    }
-    latecount2 = (latecount2 + 1) & 0x1fff;
+		if(latecount2 == 0) {
+			if(latecount > 0) {
+				// latecount--;
+			} else if(latecount < 0) {
+				latecount++;
+			}
+		}
+		latecount2 = (latecount2 + 1) & 0x1fff;
 
-#if defined(CPUCORE_IA32)
-    if (CPU_STAT_HLT) {
-      hltflag = pccore.multiple;
-    }
-#endif
-    if (!asynccpu_fastflag && !asynccpu_lateflag) {
-      UINT32 timimg = pccore_asynccpustat.lastTimingValue;
-      UINT32 shdrawskip = 1 << TIMING_MSSHIFT;
-      if (timimg > shdrawskip) {
-        latecount++;
-        if (latecount > pccore_asynccpustat.threshold_down) {
-          if (pccore.multiple > 1) {
-            UINT32 oldmultiple = pccore.multiple;
-            UINT32 changeValue =
-                pccore_asynccpustat
-                    .clockDownTbl[pccore.multiple < ASYNCCPU_CLOCKTABLE_MAX
-                                      ? pccore.multiple
-                                      : ASYNCCPU_CLOCKTABLE_MAX - 1];
-            if (timimg > 2 * shdrawskip) {
-              // そのまま
-            } else if (timimg > 15 * shdrawskip / 10) {
-              changeValue = (changeValue + 1) / 2; // 1/2
-            } else if (timimg > 12 * shdrawskip / 10) {
-              changeValue = (changeValue + 2) / 3; // 1/3
-            } else {
-              changeValue = (changeValue + 9) / 10; // 1/10
-            }
-            if (pccore.multiple > changeValue) {
-              pccore.multiple -= changeValue;
-            } else {
-              pccore.multiple = 1;
-            }
-            pccore.realclock = pccore.baseclock * pccore.multiple;
-            pcm86_changeclock(oldmultiple);
-            nevent_changeclock(oldmultiple, pccore.multiple);
-						S98_changeclock();
-
-            sound_changeclock();
-            beep_changeclock();
-            mpu98ii_changeclock();
-#if defined(SUPPORT_SMPU98)
-            smpu98_changeclock();
-#endif
-            keyboard_changeclock();
-            mouseif_changeclock();
-            gdc_updateclock();
-          }
-          latecount = 0;
-        }
-        asynccpu_lateflag = 1;
-      } else {
-        if (!hltflag && pccore_asynccpustat.screendisp) {
-          latecount--;
-          if (latecount < -pccore_asynccpustat.threshold_up) {
-            if (pccore.multiple < pccore.maxmultiple) {
-              UINT32 oldmultiple = pccore.multiple;
-              UINT32 changeValue =
-                  pccore_asynccpustat
-                      .clockUpTbl[pccore.multiple < ASYNCCPU_CLOCKTABLE_MAX
-                                      ? pccore.multiple
-                                      : ASYNCCPU_CLOCKTABLE_MAX - 1];
-              if (timimg < 5 * shdrawskip / 10) {
-                // そのまま
-              } else if (timimg < 7 * shdrawskip / 10) {
-                changeValue = (changeValue * 3 + 3) / 4; // 3/4
-              } else if (timimg < 8 * shdrawskip / 10) {
-                changeValue = (changeValue + 1) / 2; // 1/2
-              } else {
-                changeValue = (changeValue + 3) / 4; // 1/4
-              }
-              if (pccore.multiple + changeValue < pccore.maxmultiple) {
-                pccore.multiple += changeValue;
-              } else {
-                pccore.multiple = pccore.maxmultiple;
-              }
-              pccore.realclock = pccore.baseclock * pccore.multiple;
-              pcm86_changeclock(oldmultiple);
-              nevent_changeclock(oldmultiple, pccore.multiple);
-						S98_changeclock();
-
-              sound_changeclock();
-              beep_changeclock();
-              mpu98ii_changeclock();
-#if defined(SUPPORT_SMPU98)
-              smpu98_changeclock();
-#endif
-              keyboard_changeclock();
-              mouseif_changeclock();
-              gdc_updateclock();
-            }
-            latecount = 0;
-          }
-          asynccpu_fastflag = 1;
-        }
-      }
-    }
-  }
-  if (hltflag > 0)
-    hltflag--;
+	#if defined(CPUCORE_IA32)
+		if(CPU_STAT_HLT) {
+			hltflag = pccore.multiple;
+		}
+	#endif
+		if(!asynccpu_fastflag && !asynccpu_lateflag) {
+			UINT32 timimg = pccore_asynccpustat.lastTimingValue;
+			UINT32 shdrawskip = 1 << TIMING_MSSHIFT;
+			if(timimg > shdrawskip) {
+				latecount++;
+				if(latecount > pccore_asynccpustat.threshold_down) {
+					if(pccore.multiple > 1) {
+						UINT32 changeValue =
+							pccore_asynccpustat
+								.clockDownTbl[pccore.multiple < ASYNCCPU_CLOCKTABLE_MAX ? pccore.multiple : ASYNCCPU_CLOCKTABLE_MAX - 1];
+						if(timimg > 2 * shdrawskip) {
+							// そのまま
+						} else if(timimg > 15 * shdrawskip / 10) {
+							changeValue = (changeValue + 1) / 2; // 1/2
+						} else if(timimg > 12 * shdrawskip / 10) {
+							changeValue = (changeValue + 2) / 3; // 1/3
+						} else {
+							changeValue = (changeValue + 9) / 10; // 1/10
+						}
+						update_device_clocks(pccore.multiple > changeValue ? pccore.multiple - changeValue : 1);
+					}
+					latecount = 0;
+				}
+				asynccpu_lateflag = 1;
+			} else {
+				if(!hltflag && pccore_asynccpustat.screendisp) {
+					latecount--;
+					if(latecount < -pccore_asynccpustat.threshold_up) {
+						if(pccore.multiple < pccore.maxmultiple) {
+							UINT32 changeValue =
+								pccore_asynccpustat
+									.clockUpTbl[pccore.multiple < ASYNCCPU_CLOCKTABLE_MAX ? pccore.multiple : ASYNCCPU_CLOCKTABLE_MAX - 1];
+							if(timimg < 5 * shdrawskip / 10) {
+								// そのまま
+							} else if(timimg < 7 * shdrawskip / 10) {
+								changeValue = (changeValue * 3 + 3) / 4; // 3/4
+							} else if(timimg < 8 * shdrawskip / 10) {
+								changeValue = (changeValue + 1) / 2; // 1/2
+							} else {
+								changeValue = (changeValue + 3) / 4; // 1/4
+							}
+							update_device_clocks(MIN(pccore.multiple + changeValue, pccore.maxmultiple));
+						}
+						latecount = 0;
+					}
+					asynccpu_fastflag = 1;
+				}
+			}
+		}
+	}
+	if(hltflag > 0) {
+		hltflag--;
+	}
 }
 #endif
 
@@ -1883,6 +1879,7 @@ void pccore_exec(BOOL draw) {
   // UINT32 lastclock;
   // UINT32 mflag = 0;
 
+  const UINT32 frame_start_clock = CPU_CLOCK;
   pcstat.drawframe = (UINT8)draw;
   //	keystat_sync();
   mouseif_sync();
@@ -1901,6 +1898,7 @@ void pccore_exec(BOOL draw) {
   MEMWAIT_VRAM = np2cfg.wait[2];
   MEMWAIT_GRCG = np2cfg.wait[4];
 
+  S98_sync();
   nevent_set(NEVENT_FLAMES, gdc.dispclock, screenvsync, NEVENT_RELATIVE);
 
   //	nevent_get1stevent();
@@ -2021,10 +2019,11 @@ void pccore_exec(BOOL draw) {
 #endif
   diskdrv_callback();
   calendar_inc();
-  S98_sync();
   sound_sync();
   fdc_intdelay(); // FDC SEEK & RECALIBRATE, etc. np21w ver0.86 rev46
 
+  /* Accumulate before a guest reset can clear the 32-bit cycle counter. */
+  executed_cycles += (UINT32)(CPU_CLOCK - frame_start_clock);
   if (pcstat.hardwarereset) {
     pcstat.hardwarereset = FALSE;
     pccore_restart();

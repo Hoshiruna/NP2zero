@@ -29,11 +29,12 @@ void np2_keyboard_release(NP2Keyboard *keyboard, NP2KeySink send) {
 	SDL_zero(*keyboard);
 }
 
-void np2_mouse_event(NP2Mouse *mouse, const SDL_Event *event) {
+void np2_mouse_event(NP2Mouse* mouse, const SDL_Event* event, double speed)
+{
 	switch (event->type) {
 	case SDL_EVENT_MOUSE_MOTION:
-		mouse->x += event->motion.xrel;
-		mouse->y += event->motion.yrel;
+		mouse->x += event->motion.xrel * speed;
+		mouse->y += event->motion.yrel * speed;
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 	case SDL_EVENT_MOUSE_BUTTON_UP:

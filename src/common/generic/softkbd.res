@@ -311,6 +311,9 @@ const FULLKEY	*fk;
 		x /= 17;
 		return((x < 5)?(0x52 + x):SOFTKEY_NC);
 	}
+	if(y < 18) {
+		return SOFTKEY_NC;
+	}
 	x -= 2;
 	posy = (y - 18) / 14;
 	if ((posy >= 5) || (x < 0)) {
@@ -370,7 +373,7 @@ const FULLKEY	*fk;
 		return(SOFTKEY_NC);
 	}
 	x -= (252 - 220);
-	if (x < 14*5) {					// ten key
+	if (x < 14 * 4) { // Four columns in each row of keytbl.ten.
 		x = x / 14;
 		return(keytbl.ten[x + posy * 4]);
 	}

@@ -28,7 +28,11 @@ static struct {
 	SDL_AudioSpec spec;
 	Uint64 next_check;
 	int capacity;
+	int initial_prefill;
 	int prefill;
+	Uint64 recovery_until;
+	uint32_t underruns;
+	uint32_t dropped_blocks;
 	bool running;
 	bool playing;
 	bool reverse;
@@ -142,6 +146,28 @@ int np2_audio_take_error(char *message, unsigned size) {
 	return pending;
 }
 
+int32_t np2_audio_status(uint32_t* underruns, uint32_t* dropped_blocks)
+{
+	*underruns = 0;
+	*dropped_blocks = 0;
+	if(!output.lock) {
+		return -1;
+	}
+	int32_t ms = -1;
+	SDL_LockMutex(output.lock);
+	*underruns = output.underruns;
+	*dropped_blocks = output.dropped_blocks;
+	if(output.stream && output.playing && !output.mute) {
+		const int bytes = SDL_GetAudioStreamQueued(output.stream);
+		if(bytes >= 0) {
+			const int bytes_per_frame = output.spec.channels * sizeof(Sint16);
+			ms = (int32_t)((int64_t)bytes * 1000 / (bytes_per_frame * output.spec.freq));
+		}
+	}
+	SDL_UnlockMutex(output.lock);
+	return ms;
+}
+
 void np2_audio_select(const char *name) {
 	if (!output.lock)
 		return;
@@ -185,6 +211,28 @@ static void load_effect(unsigned index, const Uint8 *data, int size) {
 		SDL_Log("Cannot decode sound effect %u: %s", index, SDL_GetError());
 }
 
+static void reset_prefill(void)
+{
+	output.prefill = output.initial_prefill;
+	output.recovery_until = 0;
+}
+
+static void adjust_prefill_after_underrun(void)
+{
+	const Uint64 now = SDL_GetTicks();
+	if(now < output.recovery_until) {
+		/* Each block is about 5 ms. Reserve four for the next video frame. */
+		const int block_bytes = (int)(output.frames * 2 * sizeof(Sint16));
+		const int limit_blocks = SDL_min(16, output.capacity / block_bytes - 4);
+		const int limit = SDL_max(output.initial_prefill, limit_blocks * block_bytes);
+		output.prefill = SDL_min(output.prefill + 2 * block_bytes, limit);
+	} else {
+		/* An isolated stall should not add latency to subsequent playback. */
+		output.prefill = output.initial_prefill;
+	}
+	output.recovery_until = now + 5000;
+}
+
 unsigned np2_audio_open(unsigned rate, unsigned latency_ms) {
 	unsigned frames = (rate + 199) / 200;
 	if (!output.lock)
@@ -206,10 +254,12 @@ unsigned np2_audio_open(unsigned rate, unsigned latency_ms) {
 		SDL_UnlockMutex(output.lock);
 		return 0;
 	}
-	/* SDL reports queue lengths in bytes. Prime four 5 ms blocks before play. */
+	/* The core can submit several 5 ms blocks at the end of a video frame.
+		Prime up to 40 ms and leave room for the next batch. */
 	const int frame_bytes = 2 * sizeof(Sint16);
 	output.capacity = (int)(rate * SDL_clamp(latency_ms, 40u, 1000u) / 1000) * frame_bytes;
-	output.prefill = (int)frames * 4 * frame_bytes;
+	output.initial_prefill = SDL_min((int)frames * 8 * frame_bytes, output.capacity / 2);
+	reset_prefill();
 	load_effect(SOUND_PCMSEEK, fddseek, sizeof(fddseek));
 	load_effect(SOUND_PCMSEEK1, fddseek1, sizeof(fddseek1));
 	load_effect(SOUND_RELAY1, relay1, sizeof(relay1));
@@ -245,6 +295,7 @@ static void clear_queue(void) {
 	    (!SDL_PauseAudioStreamDevice(output.stream) || !SDL_ClearAudioStream(output.stream)))
 		playback_error(SDL_GetError());
 	output.running = false;
+	reset_prefill();
 	for (int i = 0; i < SOUND_MAXPCM; i++)
 		output.effects[i].cursor = output.effects[i].count;
 }
@@ -325,8 +376,26 @@ static void enqueue(int bytes) {
 	int queued = SDL_GetAudioStreamQueued(output.stream);
 	if (queued < 0)
 		goto failed;
-	if (queued + bytes > output.capacity)
+	/* The resampler can retain a few input samples after playable audio runs out. */
+	if(output.running && queued < bytes) {
+		const int available = SDL_GetAudioStreamAvailable(output.stream);
+		if(available < 0) {
+			goto failed;
+		}
+		if(!available) {
+			if(!SDL_PauseAudioStreamDevice(output.stream)) {
+				goto failed;
+			}
+			/* Count once per refill, excluding startup, pause and mute. */
+			output.underruns++;
+			output.running = false;
+			adjust_prefill_after_underrun();
+		}
+	}
+	if(queued + bytes > output.capacity) {
+		output.dropped_blocks++;
 		return;
+	}
 	if (!SDL_PutAudioStreamData(output.stream, output.mix, bytes))
 		goto failed;
 	if (!output.running && queued + bytes >= output.prefill) {

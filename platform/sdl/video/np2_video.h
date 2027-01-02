@@ -20,7 +20,9 @@ void np2_video_destroy(NP2Video *video);
 /* Recreate the texture on a size change or SDL_EVENT_RENDER_DEVICE_RESET.
  * Frames are top-down RGB565 or XRGB8888, with pitch measured in bytes. */
 bool np2_video_configure(NP2Video *video, int width, int height, int bpp);
-bool np2_video_present(NP2Video *video, const void *pixels, int pitch, NP2Rotation rotation);
+/* Pass the full frame buffer. A NULL dirty rectangle reuses the texture
+ * unless it has been recreated or an upload was skipped while minimized. */
+bool np2_video_present(NP2Video* video, const void* pixels, int pitch, NP2Rotation rotation, const SDL_Rect* dirty);
 bool np2_video_map_point(NP2Video *video, NP2Rotation rotation, float x, float y, int *px, int *py);
 
 #ifdef __cplusplus

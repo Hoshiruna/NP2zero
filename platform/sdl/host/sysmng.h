@@ -48,8 +48,13 @@ void sysmng_deinitialize(void);
 
 void sysmng_update(UINT update);
 void sysmng_cpureset(void);
-#define	sysmng_fddaccess(a)
-#define	sysmng_hddaccess(a)
+#if defined(NP2_HOST_SHARED)
+void sysmng_fddaccess(UINT drive);
+void sysmng_hddaccess(UINT drive);
+#else
+	#define sysmng_fddaccess(a)
+	#define sysmng_hddaccess(a)
+#endif
 void sysmng_updatecaption(UINT8 flag);
 
 #ifdef __cplusplus

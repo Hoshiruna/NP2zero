@@ -14,11 +14,9 @@
 #include <common/generic/hostdrv.h>
 #endif
 #include <devices/cbus/mpu98ii.h>
-#include <audio/beep.h>
 #include <audio/fmboard.h>
 #include <audio/sound.h>
 #include <audio/soundrom.h>
-#include	<audio/s98.h>
 #include	<devices/cbus/boardws.h>
 #if defined(SUPPORT_SMPU98)
 #include <devices/cbus/smpu98.h>
@@ -168,11 +166,15 @@ void np2sysp_outstr(const void *arg1, long arg2) {
   (void)arg2;
 }
 
-static void np2sysp_poweroff(const void *arg1, long arg2) {
-
-  taskmng_exit();
-  (void)arg1;
-  (void)arg2;
+static void np2sysp_poweroff(const void* arg1, long arg2)
+{
+#if defined(NP2_HOST_SHARED)
+	taskmng_request_exit();
+#else
+	taskmng_exit();
+#endif
+	(void)arg1;
+	(void)arg2;
 }
 
 static void np2sysp_cpu(const void *arg1, long arg2) {
@@ -234,28 +236,12 @@ static void np2sysp_cngclkmul(const void *arg1, long arg2) {
 
   OEMCHAR str[16];
   UINT8 oldclockmul = pccore.maxmultiple;
-  UINT8 oldclockmult = pccore.multiple;
   UINT8 newclockmul = (np2sysp.outval >> 24);
 
   if (newclockmul > 0 && pccore.multiple != newclockmul) {
     np2sysp.outval = (oldclockmul << 24) + (np2sysp.outval >> 8);
 
-    pccore.multiple = newclockmul;
-    pccore.maxmultiple = newclockmul;
-    pccore.realclock = pccore.baseclock * pccore.multiple;
-    pcm86_changeclock(oldclockmult);
-    nevent_changeclock(oldclockmult, pccore.multiple);
-		S98_changeclock();
-
-    sound_changeclock();
-    beep_changeclock();
-    mpu98ii_changeclock();
-#if defined(SUPPORT_SMPU98)
-    smpu98_changeclock();
-#endif
-    keyboard_changeclock();
-    mouseif_changeclock();
-    gdc_updateclock();
+	 pccore_set_multiplier(newclockmul);
   }
 
   OEMSPRINTF(str, OEMTEXT("%u"), pccore.maxmultiple);

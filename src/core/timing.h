@@ -12,6 +12,7 @@ void timing_setrate(UINT lines, UINT crthz);
 void timing_setcount(UINT value);
 UINT32 timing_getmsstep(void);
 UINT timing_getcount(void);
+UINT timing_delay_ms(UINT target);
 UINT timing_getcount_baseclock(void);
 UINT32 timing_getcount_raw(void);
 void timing_setspeed(UINT32 speed);

@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.IdeOptionsWindow" x:ClassModifier="Internal"
+        Title="IDE options" WindowStartupLocation="CenterOwner"
+        Width="402" SizeToContent="Height" CanResize="False"
+        Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+  </Window.Styles>
+  <StackPanel>
+    <Border Background="White" Padding="14,10,14,12">
+      <StackPanel Spacing="8">
+        <Grid Classes="fields" ColumnDefinitions="65,Auto,*,Auto,*" RowDefinitions="Auto,Auto,Auto">
+          <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="Primary" />
+          <TextBlock Grid.Column="3" Grid.ColumnSpan="2" Text="Secondary" />
+          <TextBlock Grid.Row="1" Text="Master" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="#0" />
+          <ComboBox x:Name="PrimaryMaster" Grid.Row="1" Grid.Column="2"
+                    AutomationProperties.Name="Primary master, IDE 0" TabIndex="0" />
+          <TextBlock Grid.Row="1" Grid.Column="3" Text="#2" />
+          <ComboBox x:Name="SecondaryMaster" Grid.Row="1" Grid.Column="4"
+                    AutomationProperties.Name="Secondary master, IDE 2" TabIndex="2" />
+          <TextBlock Grid.Row="2" Text="Slave" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="#1" />
+          <ComboBox x:Name="PrimarySlave" Grid.Row="2" Grid.Column="2"
+                    AutomationProperties.Name="Primary slave, IDE 1" TabIndex="1" />
+          <TextBlock Grid.Row="2" Grid.Column="3" Text="#3" />
+          <ComboBox x:Name="SecondarySlave" Grid.Row="2" Grid.Column="4"
+                    AutomationProperties.Name="Secondary slave, IDE 3" TabIndex="3" />
+        </Grid>
+        <Border Height="1" Background="#DADADA" />
+        <Grid Classes="fields" ColumnDefinitions="145,100,*" RowDefinitions="Auto,Auto">
+          <TextBlock Text="Read interrupt delay" />
+          <TextBox x:Name="ReadDelay" Grid.Column="1" TextAlignment="Right"
+                   AutomationProperties.Name="Read interrupt delay in cycles" />
+          <TextBlock Grid.Column="2" Text="cycles" />
+          <TextBlock Grid.Row="1" Text="Write interrupt delay" />
+          <TextBox x:Name="WriteDelay" Grid.Row="1" Grid.Column="1" TextAlignment="Right"
+                   AutomationProperties.Name="Write interrupt delay in cycles" />
+          <TextBlock Grid.Row="1" Grid.Column="2" Text="cycles" />
+        </Grid>
+        <StackPanel>
+          <CheckBox x:Name="UseEcc" Content="Emulate CD-ROM error detection and correction" />
+          <CheckBox x:Name="SkipData" Content="Skip data tracks during CD audio playback" />
+          <CheckBox x:Name="UseIdeBios" Content="Use IDE BIOS" />
+          <CheckBox x:Name="AutoBios" Margin="19,0,0,0" Content="Automatically check disk compatibility"
+                    IsEnabled="{Binding IsChecked, ElementName=UseIdeBios}" />
+        </StackPanel>
+        <TextBlock Classes="note" Text="Changes take effect the next time you start the emulator or load this configuration." />
+        <SelectableTextBlock x:Name="SaveError" Classes="issue" IsVisible="False" MaxHeight="120" />
+      </StackPanel>
+    </Border>
+    <Border BorderBrush="#B6B6B6" BorderThickness="0,1,0,0" Padding="7,5">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+        <TextBlock x:Name="ReadOnlyHint" Text="Read-only. Save a copy to keep changes." VerticalAlignment="Center" />
+        <Button x:Name="SaveButton" Content="Save" IsDefault="True" Click="OnSave" />
+        <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

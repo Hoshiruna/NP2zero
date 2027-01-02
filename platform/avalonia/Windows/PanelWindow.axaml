@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.PanelWindow" x:ClassModifier="Internal"
+        Width="646" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        ShowActivated="False" Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Grid RowDefinitions="Auto,Auto,Auto" Margin="10,6,10,10">
+    <StackPanel x:Name="Modes" Orientation="Horizontal" Spacing="14">
+      <TextBlock Text="Monitor" VerticalAlignment="Center" Foreground="#536174" />
+      <RadioButton x:Name="Fm" Content="FM" GroupName="Source" />
+      <RadioButton x:Name="Midi" Content="MIDI" GroupName="Source" />
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" MaxHeight="480" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+      <Grid HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Image x:Name="Picture" Stretch="Fill" RenderOptions.BitmapInterpolationMode="None" />
+        <Canvas IsHitTestVisible="False">
+          <Ellipse x:Name="Press" IsVisible="False" Width="22" Height="22"
+                   Fill="#50BD2929" Stroke="#A01B1B" StrokeThickness="2" />
+        </Canvas>
+      </Grid>
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" x:Name="Status" Margin="2,5,2,0" Foreground="#536174" TextWrapping="Wrap" />
+  </Grid>
+</Window>

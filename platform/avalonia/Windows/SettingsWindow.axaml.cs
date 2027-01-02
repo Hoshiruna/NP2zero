@@ -4,19 +4,31 @@ using Avalonia.Interactivity;
 
 namespace NP2.Desktop;
 
-public partial class SettingsWindow : Window
+internal partial class SettingsWindow : Window
 {
     private readonly SettingsFile _file;
+    private readonly EmulatorSession _session;
     private readonly DevicePicker _audio;
     private readonly DevicePicker _joystick;
+    internal IReadOnlySet<string> ChangedKeys { get; private set; } = new HashSet<string>();
 
-    internal SettingsWindow(SettingsFile file, int page)
+    internal SettingsWindow(SettingsFile file, EmulatorSession session, bool openScreen = false)
     {
         InitializeComponent();
         _file = file;
-        Pages.SelectedIndex = page;
-        FileName.Text = file.FilePath;
-        ToolTip.SetTip(FileName, file.FilePath);
+        _session = session;
+        ReadOnlyHint.IsVisible = file.ReadOnly;
+        if (file.ReadOnly)
+            SaveButton.Content = "Apply";
+        Pages.SelectedItem = openScreen ? ScreenPage : SystemPage;
+        LoadSystemOptions();
+        LoadScreenOptions();
+        LoadAudioOptions();
+        LoadInputOptions();
+        LoadMidiOptions();
+        LoadPortOptions();
+        LoadNetworkOptions();
+        LoadHostDriveOptions();
 
         SoundEnabled.IsChecked = file["sounddrv"] == "SDL";
         SeekEnabled.IsChecked = file.Flag("Seek_Snd");
@@ -24,11 +36,6 @@ public partial class SettingsWindow : Window
         SetVolume(HardwareVolume, HardwareLevel, file.Number("Seek_Vol"));
         SetVolume(FloppyVolume, FloppyLevel, file.Number("FDDSndVol"));
         SetVolume(RelayVolume, RelayLevel, file.Number("BrdSndVol"));
-
-        Fullscreen.IsChecked = file.Flag("Fullscreen");
-        Rotation.SelectedIndex = file.Number("Rotation");
-        FrameInterval.Text = file["SkpFrame"];
-        NoWait.IsChecked = file.Flag("s_NOWAIT");
 
         JoystickEnabled.IsChecked = file.Flag("Joystick");
         Axes.Text = file["Joy1amap"];
@@ -56,6 +63,16 @@ public partial class SettingsWindow : Window
     private static string Volume(Slider slider) => Math.Round(slider.Value).ToString(CultureInfo.InvariantCulture);
     private static string Flag(CheckBox toggle) => toggle.IsChecked == true ? "true" : "false";
 
+    private string ReadInteger(TabItem page, TextBox field, string label, int min, int max)
+    {
+        if (int.TryParse(field.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) && value >= min &&
+            value <= max)
+            return value.ToString(CultureInfo.InvariantCulture);
+        Pages.SelectedItem = page;
+        field.Focus();
+        throw new InvalidDataException($"{label} must be a whole number from {min} to {max}.");
+    }
+
     private static string Mapping(TextBox field, string label, int count, byte maximum = byte.MaxValue)
     {
         bool IsValid(string token) =>
@@ -72,11 +89,6 @@ public partial class SettingsWindow : Window
 
     private Dictionary<string, string> ReadOptions()
     {
-        if (!byte.TryParse(FrameInterval.Text, NumberStyles.None, CultureInfo.InvariantCulture, out byte interval))
-            throw new InvalidDataException("Frame interval must be a whole number from 0 to 255.");
-        if (Rotation.SelectedIndex is < 0 or > 2)
-            throw new InvalidDataException("Select a screen rotation.");
-
         var options =
             new Dictionary<string, string> { ["sounddrv"] = SoundEnabled.IsChecked == true ? "SDL" : "nosound",
                 ["snddev_n"] = _audio.Value(),
@@ -85,10 +97,6 @@ public partial class SettingsWindow : Window
                 ["FDDSndVol"] = Volume(FloppyVolume),
                 ["BrdSndVol"] = Volume(RelayVolume),
                 ["Seek_Snd"] = Flag(SeekEnabled),
-                ["Fullscreen"] = Flag(Fullscreen),
-                ["Rotation"] = Rotation.SelectedIndex.ToString(CultureInfo.InvariantCulture),
-                ["SkpFrame"] = interval.ToString(CultureInfo.InvariantCulture),
-                ["s_NOWAIT"] = Flag(NoWait),
                 ["Joystick"] = Flag(JoystickEnabled),
                 ["Joy1_dev"] = _joystick.Value(),
                 ["Joy1amap"] = Mapping(Axes, "axis indices", 2),
@@ -100,6 +108,14 @@ public partial class SettingsWindow : Window
             options["GAMEPORT"] = Flag(GamePort);
             options["ANLG_JOY"] = Flag(Analog);
         }
+        SaveSystemOptions(options);
+        SaveScreenOptions(options);
+        SaveAudioOptions(options);
+        SaveInputOptions(options);
+        SaveMidiOptions(options);
+        SavePortOptions(options);
+        SaveNetworkOptions(options);
+        SaveHostDriveOptions(options);
         return options;
     }
 
@@ -121,8 +137,13 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            _file.Save(ReadOptions());
-            Close();
+            var options = ReadOptions();
+            ChangedKeys = options.Keys.Where(key => options[key] != _file[key]).ToHashSet();
+            if (ChangedKeys.Any(key => key.StartsWith("vf1_", StringComparison.Ordinal)))
+                _session.SaveVideoFilters(_file, options);
+            else
+                _file.Save(options);
+            Close(true);
         }
         catch (Exception ex)
         {

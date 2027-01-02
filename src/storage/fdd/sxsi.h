@@ -92,6 +92,9 @@ SXSIDEV sxsi_getptr(REG8 drv);
 OEMCHAR *sxsi_getfilename(REG8 drv);
 BRESULT sxsi_setdevtype(REG8 drv, UINT8 dev);
 UINT8 sxsi_getdevtype(REG8 drv);
+/* There is one delayed CD insertion event for the entire controller. */
+int sxsi_pending_cd(const OEMCHAR** path);
+void sxsi_cancel_cd_change(void);
 BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname);
 void sxsi_devclose(REG8 drv);
 REG8 sxsi_read(REG8 drv, FILEPOS pos, UINT8 *buf, UINT size);

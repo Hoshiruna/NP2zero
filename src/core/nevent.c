@@ -120,6 +120,9 @@ void nevent_progress(void)
 	nevent_enter_criticalsection();
 #endif
 	CPU_CLOCK += CPU_BASECLOCK;
+#if defined(SUPPORT_ASYNC_CPU)
+	pccore_asynccpustat.screendisp = 0;
+#endif
 	nEvents = 0;
 	nextbase = NEVENT_MAXCLOCK;
 	for (i = 0; i < g_nevent.readyevents; i++)
@@ -147,7 +150,10 @@ void nevent_progress(void)
 			item->flag &= ~(NEVENT_ENABLE);
 //			TRACEOUT(("event = %x", id));
 #if defined(SUPPORT_ASYNC_CPU)
-			pccore_asynccpustat.screendisp = (id == NEVENT_FLAMES && g_nevent.item[NEVENT_FLAMES].proc == screendisp);
+			/* Other events can expire on the same cycle as the display. */
+			if(id == NEVENT_FLAMES && item->proc == screendisp) {
+				pccore_asynccpustat.screendisp = 1;
+			}
 #endif
 		}
 		fevtchk |= (id==NEVENT_FLAMES ? 1 : 0);

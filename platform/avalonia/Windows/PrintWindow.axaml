@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.PrintWindow" x:ClassModifier="Internal"
+        Title="Finish current print job" WindowStartupLocation="CenterOwner"
+        Width="448" SizeToContent="Height" CanResize="False"
+        Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+  </Window.Styles>
+  <StackPanel x:Name="Options">
+    <Border Background="White" Padding="16,12,16,14">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="JobSize" FontSize="14" />
+        <SelectableTextBlock x:Name="Incomplete" Classes="issue"
+                             Text="The print buffer filled up. Some data is missing. You can save the partial file or discard it." />
+        <StackPanel x:Name="ModeOptions" Spacing="5">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <ComboBox x:Name="ModeList" AutomationProperties.Name="Printer mode" SelectedIndex="0">
+              <ComboBoxItem Content="Raw data" />
+              <ComboBoxItem Content="NEC PR201" />
+              <ComboBoxItem Content="Epson ESC/P" />
+            </ComboBox>
+            <Button Grid.Column="1" x:Name="PdfButton" Content="Save PDF..." Click="OnSavePdf" />
+          </Grid>
+          <TextBlock x:Name="ModeHint" Classes="note" />
+        </StackPanel>
+        <StackPanel x:Name="QueueOptions" Spacing="5">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <ComboBox x:Name="Queues" PlaceholderText="Choose a printer" AutomationProperties.Name="Printer" />
+            <Button Grid.Column="1" x:Name="PrintButton" Content="Print" Click="OnPrint" IsEnabled="False" />
+          </Grid>
+        </StackPanel>
+        <TextBlock Classes="note" Text="Save a PRN file to keep the original bytes. Cancel leaves the job in memory." />
+        <SelectableTextBlock x:Name="ErrorText" Classes="issue" IsVisible="False" MaxHeight="120" />
+      </StackPanel>
+    </Border>
+    <Border BorderBrush="#B6B6B6" BorderThickness="0,1,0,0" Padding="7,5">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+        <Button Content="Discard..." Click="OnDiscard" />
+        <Button Grid.Column="2" Content="Save PRN..." Click="OnSave" IsDefault="True" />
+        <Button Grid.Column="3" Content="Cancel" Click="OnCancel" IsCancel="True" />
+      </Grid>
+    </Border>
+  </StackPanel>
+</Window>

@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.AboutWindow" Title="About"
+        WindowStartupLocation="CenterOwner" CanResize="False"
+        Width="380" SizeToContent="Height" Background="White" Foreground="#151515">
+  <Grid RowDefinitions="Auto,Auto">
+    <Grid ColumnDefinitions="Auto,*" Margin="24,24,20,24" ColumnSpacing="20">
+      <Image Source="/Assets/np2zero.png" Width="72" Height="72" />
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+        <TextBlock FontSize="21" FontWeight="SemiBold" Text="Neko Project II Zero" />
+        <TextBlock Text="PC-98 emulator" FontSize="14" />
+        <TextBlock Text="A fork rewritten based on np2kai."
+                   FontSize="14" TextWrapping="Wrap" Margin="0,5,0,0" />
+        <TextBlock Text="© 2017 AZO · © 2027 Hoshiruna"
+                   FontSize="14" TextWrapping="Wrap" Margin="0,8,0,0" />
+      </StackPanel>
+    </Grid>
+    <Border Grid.Row="1" Background="#EFEFEF" BorderBrush="#CCCCCC" BorderThickness="0,1,0,0" Padding="12,8">
+      <Button Content="OK" MinWidth="80" HorizontalAlignment="Right" HorizontalContentAlignment="Center"
+              IsDefault="True" IsCancel="True" Click="OnClose" />
+    </Border>
+  </Grid>
+</Window>

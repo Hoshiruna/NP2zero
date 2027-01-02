@@ -122,10 +122,11 @@ UINT file_write(FILEH handle, const void *data, UINT length) {
 	return((UINT)fwrite(data, 1, length, handle));
 }
 
-short file_close(FILEH handle) {
-
-	fclose(handle);
-	return(0);
+short file_close(FILEH handle)
+{
+	/* Seeking back to the WAV header may have flushed a failed write. */
+	int failed = ferror(handle);
+	return fclose(handle) == 0 && !failed ? 0 : -1;
 }
 
 FILELEN file_getsize(FILEH handle) {

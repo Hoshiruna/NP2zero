@@ -37,6 +37,8 @@ extern "C" {
 extern const UINT32 pc9861k_speed[11];
 extern _PC9861K	pc9861k;
 
+UINT32 pc9861k_getspeed(REG8 dip);
+
 void pc9861ch1cb(NEVENTITEM item);
 void pc9861ch2cb(NEVENTITEM item);
 

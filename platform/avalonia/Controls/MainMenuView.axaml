@@ -1,295 +1,149 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="NP2.Desktop.MainMenuView">
+  <UserControl.Resources>
+    <x:Double x:Key="MenuFlyoutSubItemPopupHorizontalOffset">0</x:Double>
+    <Thickness x:Key="MenuIconPresenterMargin">0,0,6,0</Thickness>
+    <SolidColorBrush x:Key="MenuHighlight" Color="#FAD4D4" />
+    <SolidColorBrush x:Key="MenuHighlightBorder" Color="#C62828" />
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="MenuItem">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="MinHeight" Value="22" />
-      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="Padding" Value="5,1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="MenuItem /template/ Popup#PART_Popup[Placement=RightEdgeAlignedTop]">
+      <!-- Align the first row across the 1-unit border and 4-unit scroll margin. -->
+      <Setter Property="VerticalOffset" Value="-5" />
+    </Style>
+    <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
+      <Setter Property="Data" Value="M0,0 L5,4 0,8 Z" />
+      <Setter Property="Width" Value="5" />
+      <Setter Property="Height" Value="8" />
+      <Setter Property="Stretch" Value="Uniform" />
+    </Style>
+    <Style Selector="MenuItem:checked:toggle /template/ ContentControl#PART_ToggleIconPresenter">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Width="16" Height="16" Background="{StaticResource MenuHighlight}"
+                  BorderBrush="{StaticResource MenuHighlightBorder}" BorderThickness="1">
+            <Path Data="M3,7 L6,10 11,4" Stroke="Black" StrokeThickness="1.5" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
     </Style>
     <Style Selector="Menu > MenuItem">
-      <Setter Property="MinHeight" Value="20" />
-      <Setter Property="Padding" Value="7,1" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="8,2" />
+    </Style>
+    <Style Selector="MenuItem:selected /template/ Border#PART_LayoutRoot,
+                     MenuItem:open /template/ Border#PART_LayoutRoot,
+                     Menu > MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{StaticResource MenuHighlight}" />
+      <Setter Property="BorderBrush" Value="{StaticResource MenuHighlightBorder}" />
     </Style>
   </UserControl.Styles>
-  <!-- English NP2 resource menu, including its dynamically inserted drive groups. -->
-  <Menu x:Name="Bar" Height="20" Background="White" Foreground="Black" FontSize="12">
+  <Menu x:Name="Bar" Height="NaN" MinHeight="0" Padding="0" Background="#F1F1F1" Foreground="Black" FontSize="12">
+    <Menu.ItemsPanel>
+      <ItemsPanelTemplate>
+        <WrapPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
+    </Menu.ItemsPanel>
     <MenuItem Header="_Emulate" x:Name="Emulate">
       <MenuItem Header="_Reset" Tag="Reset" Click="OnCommand" />
       <MenuItem Header="_Pause" Tag="Pause" Click="OnCommand" x:Name="PauseItem" ToggleType="CheckBox" />
       <Separator />
       <MenuItem Header="_Configure..." Tag="Configure" Click="OnCommand" />
-      <MenuItem Header="Change CPU _Speed">
-        <MenuItem Header="_x2" IsEnabled="False" />
-        <MenuItem Header="_x8" IsEnabled="False" />
-        <MenuItem Header="_x16" IsEnabled="False" />
-        <MenuItem Header="_x30" IsEnabled="False" />
-        <MenuItem Header="_x42" IsEnabled="False" />
-        <MenuItem Header="_x52" IsEnabled="False" />
-        <MenuItem Header="_x62" IsEnabled="False" />
-        <MenuItem Header="_Restore" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="Change Emulation _Speed">
-        <MenuItem Header="_x0.5" IsEnabled="False" />
-        <MenuItem Header="_x0.75" IsEnabled="False" />
-        <MenuItem Header="_x1 (Normal)" IsEnabled="False" />
-        <MenuItem Header="_x1.5" IsEnabled="False" />
-        <MenuItem Header="_x2" IsEnabled="False" />
-        <MenuItem Header="_x4" IsEnabled="False" />
-        <MenuItem Header="_x8" IsEnabled="False" />
-      </MenuItem>
+      <MenuItem Header="Change CPU _Speed" x:Name="CpuSpeedMenu" />
+      <MenuItem Header="Change Emulation _Speed" x:Name="EmulationSpeedMenu" />
       <MenuItem Header="_New disk">
-        <MenuItem Header="_Floppy disk image..." IsEnabled="False" />
-        <MenuItem Header="_Hard disk image..." IsEnabled="False" />
+        <MenuItem Header="_Floppy disk image..." Tag="NewFloppy" Click="OnCommand" />
+        <MenuItem Header="_Hard disk image..." Tag="NewHardDisk" Click="OnCommand" />
       </MenuItem>
-      <MenuItem Header="_Font..." IsEnabled="False" />
+      <MenuItem Header="_Font..." Tag="ChangeFont" Click="OnCommand" />
       <Separator />
       <MenuItem Header="_Load VM config..." Tag="LoadConfig" Click="OnCommand" />
-      <MenuItem Header="_Save VM config..." IsEnabled="False" />
+      <MenuItem Header="_Save VM config..." Tag="SaveConfig" Click="OnCommand" />
       <Separator />
       <MenuItem Header="E_xit" Tag="Exit" Click="OnCommand" />
     </MenuItem>
-    <MenuItem Header="FDD_1">
-      <MenuItem Header="_Open..." IsEnabled="False" />
-      <Separator />
-      <MenuItem Header="_Eject" IsEnabled="False" />
-    </MenuItem>
-    <MenuItem Header="FDD_2">
-      <MenuItem Header="_Open..." IsEnabled="False" />
-      <Separator />
-      <MenuItem Header="_Eject" IsEnabled="False" />
-    </MenuItem>
-    <MenuItem Header="_Harddisk">
-      <MenuItem Header="IDE #0" x:Name="IDE0">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="IDE #1" x:Name="IDE1">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="IDE #2" x:Name="IDE2">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="IDE #3" x:Name="IDE3">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="_IDE option..." x:Name="IdeOptions" IsEnabled="False" />
-      <MenuItem Header="SASI #0" x:Name="SASI0">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="SASI #1" x:Name="SASI1">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <Separator />
-      <MenuItem Header="SCSI #0">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="SCSI #1">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="SCSI #2">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="SCSI #3">
-        <MenuItem Header="_Open..." IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Remove" IsEnabled="False" />
-      </MenuItem>
-    </MenuItem>
+    <MenuItem Header="FDD_1" x:Name="Fdd1" IsVisible="False" />
+    <MenuItem Header="FDD_2" x:Name="Fdd2" IsVisible="False" />
+    <MenuItem Header="FDD_3" x:Name="Fdd3" IsVisible="False" />
+    <MenuItem Header="FDD_4" x:Name="Fdd4" IsVisible="False" />
+    <MenuItem Header="_Harddisk" x:Name="HardDiskMenu" IsEnabled="False" />
     <MenuItem Header="_Screen">
       <MenuItem Header="_Window" Tag="Windowed" Click="OnCommand" x:Name="WindowedItem" ToggleType="CheckBox" />
-      <MenuItem Header="_Fullscreen" Tag="Fullscreen" Click="OnCommand" x:Name="FullscreenItem" ToggleType="CheckBox" />
+      <MenuItem Header="Window _size" x:Name="WindowSizeMenu">
+        <Separator />
+        <MenuItem Header="_Fullscreen" Tag="Fullscreen" Click="OnCommand" x:Name="FullscreenItem" ToggleType="CheckBox" />
+      </MenuItem>
+      <MenuItem Header="Window _options" x:Name="WindowOptionsMenu">
+        <MenuItem Header="_Standard" x:Name="StandardItem" ToggleType="CheckBox" Tag="StandardWindow" Click="OnCommand" />
+        <MenuItem Header="_Hide menu bar" x:Name="HideMenuItem" ToggleType="CheckBox" Tag="HideMenu" Click="OnCommand"
+                  ToolTip.Tip="Press F11 to open the menu." />
+        <MenuItem Header="_Borderless" x:Name="BorderlessItem" ToggleType="CheckBox" Tag="Borderless" Click="OnCommand"
+                  ToolTip.Tip="Press F11 to open the menu and restore the window border." />
+        <Separator />
+        <MenuItem Header="_Center window" x:Name="CenterItem" Tag="CenterWindow" Click="OnCommand" />
+        <MenuItem Header="Always on _top" x:Name="TopmostItem" ToggleType="CheckBox" Tag="AlwaysOnTop" Click="OnCommand" />
+      </MenuItem>
       <Separator />
-      <MenuItem Header="Nor_mal" Tag="Normal" Click="OnCommand" x:Name="NormalItem" ToggleType="CheckBox" />
-      <MenuItem Header="_Left rotated" Tag="Left" Click="OnCommand" x:Name="LeftItem" ToggleType="CheckBox" />
-      <MenuItem Header="_Right rotated" Tag="Right" Click="OnCommand" x:Name="RightItem" ToggleType="CheckBox" />
-      <Separator />
-      <MenuItem Header="_Disp vsync" IsEnabled="False" />
-      <MenuItem Header="Real _palettes" IsEnabled="False" />
-      <Separator />
+      <MenuItem Header="_Rotation">
+        <MenuItem Header="_Normal" Tag="Normal" Click="OnCommand" x:Name="NormalItem" ToggleType="CheckBox" />
+        <MenuItem Header="90° _left" Tag="Left" Click="OnCommand" x:Name="LeftItem" ToggleType="CheckBox" />
+        <MenuItem Header="90° _right" Tag="Right" Click="OnCommand" x:Name="RightItem" ToggleType="CheckBox" />
+      </MenuItem>
       <MenuItem Header="_No wait" Tag="NoWait" Click="OnCommand" x:Name="NoWaitItem" ToggleType="CheckBox" />
-      <MenuItem Header="_CPU clock stabilizer" IsEnabled="False" />
-      <MenuItem Header="Dyn_amic CPU clock adjustment" IsEnabled="False" />
-      <MenuItem Header="Dynamic CPU clock _priority">
-        <MenuItem Header="Performance" IsEnabled="False" />
-        <MenuItem Header="Timing stability" IsEnabled="False" />
-      </MenuItem>
       <Separator />
-      <MenuItem Header="F_ull frame" Tag="Frame1" Click="OnCommand" x:Name="Frame1Item" ToggleType="CheckBox" />
-      <MenuItem Header="1/_2 frame" Tag="Frame2" Click="OnCommand" x:Name="Frame2Item" ToggleType="CheckBox" />
-      <MenuItem Header="1/_3 frame" Tag="Frame3" Click="OnCommand" x:Name="Frame3Item" ToggleType="CheckBox" />
-      <MenuItem Header="1/_4 frame" Tag="Frame4" Click="OnCommand" x:Name="Frame4Item" ToggleType="CheckBox" />
-      <Separator />
-      <MenuItem Header="_Screen option..." Tag="DisplaySettings" Click="OnCommand" />
+      <MenuItem Header="Screen s_ettings..." Tag="ScreenOptions" Click="OnCommand" />
     </MenuItem>
-    <MenuItem Header="_Device">
-      <MenuItem Header="_Keyboard">
-        <MenuItem Header="_Keyboard" IsEnabled="False" />
-        <MenuItem Header="JoyKey-_1" IsEnabled="False" />
-        <MenuItem Header="JoyKey-_2" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="mechanical _SHIFT" IsEnabled="False" />
-        <MenuItem Header="mechanical _CTRL" IsEnabled="False" />
-        <MenuItem Header="mechanical _GRPH" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="Send Ctrl+Alt+Del" IsEnabled="False" />
-        <MenuItem Header="Paste Clipboard Text" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="F12 = _Mouse" IsEnabled="False" />
-        <MenuItem Header="F12 = Co_py" IsEnabled="False" />
-        <MenuItem Header="F12 = S_top" IsEnabled="False" />
-        <MenuItem Header="F12 = tenkey [=]" IsEnabled="False" />
-        <MenuItem Header="F12 = tenkey [ , ]" IsEnabled="False" />
-        <MenuItem Header="F12 = User1" IsEnabled="False" />
-        <MenuItem Header="F12 = User2" IsEnabled="False" />
-        <MenuItem Header="F12 = No wait" IsEnabled="False" />
-        <MenuItem Header="F12 = No wait(toggle)" IsEnabled="False" />
-        <MenuItem Header="F12 = WAB relay SW" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="Use _NumLock key" IsEnabled="False" />
-        <MenuItem Header="Swap PageUp/PageDown" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_System Key Hook" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="_Sound">
-        <MenuItem Header="Beep _off" IsEnabled="False" />
-        <MenuItem Header="Beep _low" IsEnabled="False" />
-        <MenuItem Header="Beep _mid" IsEnabled="False" />
-        <MenuItem Header="Beep _high" IsEnabled="False" />
-        <MenuItem Header="Fix beep PCM offset" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Disable boards" IsEnabled="False" />
-        <MenuItem Header="PC-9801-_14" IsEnabled="False" />
-        <MenuItem Header="PC-9801-_26K" IsEnabled="False" />
-        <MenuItem Header="PC-9801-8_6" IsEnabled="False" />
-        <MenuItem Header="PC-9801-26_K + 86" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + _Chibi-oto" IsEnabled="False" />
-        <MenuItem Header="PC-9801-11_8" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + Mate-X PCM(_B460)" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + 118(_B460)" IsEnabled="False" />
-        <MenuItem Header="Mate-_X PCM" IsEnabled="False" />
-        <MenuItem Header="S_peak board" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + S_peak board" IsEnabled="False" />
-        <MenuItem Header="Sp_ark board" IsEnabled="False" />
-        <MenuItem Header="Otomi x2" IsEnabled="False" />
-        <MenuItem Header="Otomi x2 + 86" IsEnabled="False" />
-        <MenuItem Header="Sound _Orchestra" IsEnabled="False" />
-        <MenuItem Header="Sound Orchestra-_V" IsEnabled="False" />
-        <MenuItem Header="_Multimedia Orchestra" IsEnabled="False" />
-        <MenuItem Header="Sound _Blaster 16" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + Sound Blaster 16" IsEnabled="False" />
-        <MenuItem Header="Mate-X PCM + Sound Blaster 16" IsEnabled="False" />
-        <MenuItem Header="PC-9801-118 + Sound Blaster 16" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + Mate-X PCM(B460) + Sound Blaster 16" IsEnabled="False" />
-        <MenuItem Header="PC-9801-86 + 118(B460) + Sound Blaster 16" IsEnabled="False" />
-        <MenuItem Header="_AMD-98" IsEnabled="False" />
-        <MenuItem Header="_WaveStar" IsEnabled="False" />
-        <MenuItem Header="_JastSound" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="_Seek sound" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="M_emory">
-        <MenuItem Header="64_0KB" IsEnabled="False" />
-        <MenuItem Header="_1.6MB" IsEnabled="False" />
-        <MenuItem Header="_3.6MB" IsEnabled="False" />
-        <MenuItem Header="_7.6MB" IsEnabled="False" />
-        <MenuItem Header="_11.6MB" IsEnabled="False" />
-        <MenuItem Header="_13.6MB" IsEnabled="False" />
-        <MenuItem Header="_16.6MB" IsEnabled="False" />
-        <MenuItem Header="_32.6MB" IsEnabled="False" />
-        <MenuItem Header="_64.6MB" IsEnabled="False" />
-        <MenuItem Header="_120.6MB" IsEnabled="False" />
-        <MenuItem Header="_230.6MB" IsEnabled="False" />
-        <MenuItem Header="_512.6MB" IsEnabled="False" />
-        <MenuItem Header="_1024.6MB" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="_FPU">
-        <MenuItem Header="80bit Extended Precision FPU (recommended)" IsEnabled="False" />
-        <MenuItem Header="64bit Double Precision FPU" IsEnabled="False" />
-        <MenuItem Header="64bit Double Precision FPU + INT64 Load/Store" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="_Mouse">
-        <MenuItem Header="_Mouse Capture" Tag="MouseCapture" Click="OnCommand" x:Name="MouseCaptureItem" ToggleType="CheckBox" />
-        <MenuItem Header="_Raw Input Mode" IsEnabled="False" />
-        <MenuItem Header="_Non-capture Control" IsEnabled="False" />
-        <MenuItem Header="_Mouse Wheel Action">
-          <MenuItem Header="_None" IsEnabled="False" />
-          <MenuItem Header="_Change Volume" IsEnabled="False" />
-          <MenuItem Header="_Change Mouse Speed" IsEnabled="False" />
-          <MenuItem Header="_Up/Down Arrow Key" IsEnabled="False" />
-          <MenuItem Header="_Roll Up/Down Key" IsEnabled="False" />
-        </MenuItem>
-        <MenuItem Header="_Mouse Wheel Action (+Ctrl or Shift)">
-          <MenuItem Header="_None" IsEnabled="False" />
-          <MenuItem Header="_Change Volume" IsEnabled="False" />
-          <MenuItem Header="_Change Mouse Speed" IsEnabled="False" />
-          <MenuItem Header="_Up/Down Arrow Key" IsEnabled="False" />
-          <MenuItem Header="_Roll Up/Down Key" IsEnabled="False" />
-        </MenuItem>
-        <MenuItem Header="_Limit Max Mouse Speed" IsEnabled="False" />
-        <Separator />
-        <MenuItem Header="x3.0" IsEnabled="False" />
-        <MenuItem Header="x2.0" IsEnabled="False" />
-        <MenuItem Header="x1.5" IsEnabled="False" />
-        <MenuItem Header="x1.0" IsEnabled="False" />
-        <MenuItem Header="x1/2" IsEnabled="False" />
-        <MenuItem Header="x1/3" IsEnabled="False" />
-        <MenuItem Header="x1/4" IsEnabled="False" />
-      </MenuItem>
+    <MenuItem Header="S_tate" x:Name="StateMenu" IsVisible="False">
+      <MenuItem Header="_Save" x:Name="SaveStateMenu" />
+      <MenuItem Header="_Load" x:Name="LoadStateMenu" />
+    </MenuItem>
+    <MenuItem Header="_Actions">
+      <MenuItem Header="_Mouse Capture" Tag="MouseCapture" Click="OnCommand" x:Name="MouseCaptureItem" ToggleType="CheckBox" />
       <Separator />
-      <MenuItem Header="Se_rial/Parallel option..." IsEnabled="False" />
-      <MenuItem Header="Finish Current Print Job" IsEnabled="False" />
+      <MenuItem Header="Send Ctrl+Alt+_Del" Tag="SendCtrlAltDel" Click="OnCommand" />
       <Separator />
-      <MenuItem Header="MIDI _option..." IsEnabled="False" />
-      <MenuItem Header="MIDI _panic" IsEnabled="False" />
+      <MenuItem Header="Copy _Text V-RAM" Tag="CopyText" Click="OnCommand" />
+      <MenuItem Header="Copy PC-_98 Screen" Tag="CopyPc98" Click="OnCommand" />
+      <MenuItem Header="Copy _WAB Screen" x:Name="CopyWabItem" Tag="CopyWab" Click="OnCommand" />
+      <MenuItem Header="Paste _Clipboard Text" x:Name="PasteItem" Tag="Paste" Click="OnCommand" />
       <Separator />
-      <MenuItem Header="So_und option..." Tag="AudioSettings" Click="OnCommand" />
-      <MenuItem Header="_Joystick option..." Tag="JoystickSettings" Click="OnCommand" />
-      <Separator />
-      <MenuItem Header="_Network option..." IsEnabled="False" />
-      <Separator />
-      <MenuItem Header="_Window Accelerator option..." IsEnabled="False" />
-      <Separator />
-      <MenuItem Header="P_CI option..." IsEnabled="False" />
-      <Separator />
-      <MenuItem Header="_Hostdrv option..." IsEnabled="False" />
+      <MenuItem Header="MIDI _panic" Tag="MidiPanic" Click="OnCommand" />
+      <MenuItem Header="Finish current _print job..." x:Name="PrintItem" Tag="FinishPrintJob" Click="OnCommand" />
     </MenuItem>
     <MenuItem Header="_Other">
-      <MenuItem Header="_BMP save..." IsEnabled="False" />
-      <MenuItem Header="_TXT save..." IsEnabled="False" />
-      <MenuItem Header="_S98 logging..." IsEnabled="False" />
-      <MenuItem Header="Ca_lendar..." IsEnabled="False" />
-      <MenuItem Header="Shortcut _key">
-        <MenuItem Header="Alt+Enter" IsEnabled="False" />
-        <MenuItem Header="Alt+F4" IsEnabled="False" />
-      </MenuItem>
-      <MenuItem Header="_Clock disp" IsEnabled="False" />
-      <MenuItem Header="_Frame disp" IsEnabled="False" />
-      <MenuItem Header="Joy re_verse" IsEnabled="False" />
-      <MenuItem Header="Joy _rapid" IsEnabled="False" />
-      <MenuItem Header="_Mouse rapid" IsEnabled="False" />
-      <MenuItem Header="_ITF work" IsEnabled="False" />
-      <MenuItem Header="Fast m_emcheck" IsEnabled="False" />
-      <MenuItem Header="Allow _drag and drop" IsEnabled="False" />
+      <MenuItem Header="S_oft keyboard" Tag="SoftKeyboard" x:Name="KeyboardItem" ToggleType="CheckBox" Click="OnCommand" />
+      <MenuItem Header="Key d_isplay" Tag="KeyDisplay" x:Name="KeyDisplayItem" ToggleType="CheckBox" Click="OnCommand" />
+      <MenuItem Header="_Tool window" Tag="ToolWindow" x:Name="ToolItem" ToggleType="CheckBox" Click="OnCommand" />
+      <MenuItem Header="Memory ma_p" Tag="MemoryMap" x:Name="MemoryMapItem" IsVisible="False" ToggleType="CheckBox" Click="OnCommand" />
       <Separator />
-      <MenuItem Header="_Help..." IsEnabled="False" />
+      <MenuItem Header="Save _BMP screenshot..." Tag="SaveBmp" Click="OnCommand" />
+      <MenuItem Header="Save screen as _TXT..." Tag="SaveText" Click="OnCommand" />
+      <MenuItem Header="Start _S98 log..." x:Name="S98Item" Tag="LogS98" Click="OnCommand" />
+      <MenuItem Header="Start _WAV recording..." x:Name="WavItem" Tag="RecordWav" Click="OnCommand" />
+      <MenuItem Header="Ca_lendar..." Tag="Calendar" Click="OnCommand" />
+      <MenuItem Header="Shortcut _key">
+        <MenuItem Header="Alt+Enter" x:Name="AltEnterItem" Tag="AltEnter" ToggleType="CheckBox" Click="OnCommand" />
+        <MenuItem Header="Alt+F4" x:Name="AltF4Item" Tag="AltF4" ToggleType="CheckBox" Click="OnCommand" />
+      </MenuItem>
+      <MenuItem Header="Show CPU _clock" x:Name="ClockItem" ToggleType="CheckBox" Tag="ShowClock" Click="OnCommand" />
+      <MenuItem Header="Show _frame rate" x:Name="FramesItem" ToggleType="CheckBox" Tag="ShowFrames" Click="OnCommand" />
+      <MenuItem Header="Show audio stats" x:Name="AudioStatsItem" ToggleType="CheckBox" Tag="ShowAudioStats" Click="OnCommand"
+                ToolTip.Tip="Show queued audio, session totals for underruns and dropped blocks, and peak step time and scheduling delay each second." />
+      <MenuItem Header="Run in _background" x:Name="BackgroundItem" ToggleType="CheckBox" Tag="RunInBackground" Click="OnCommand" />
+      <MenuItem Header="Background sound" x:Name="BackgroundSoundItem" ToggleType="CheckBox" Tag="BackgroundSound" Click="OnCommand" />
+      <MenuItem Header="Allow _drag and drop" x:Name="DropItem" Tag="AllowDrop" ToggleType="CheckBox" Click="OnCommand" />
+      <Separator />
+      <MenuItem Header="_Help..." Tag="Help" Click="OnCommand" />
       <MenuItem Header="_About..." Tag="About" Click="OnCommand" />
     </MenuItem>
   </Menu>

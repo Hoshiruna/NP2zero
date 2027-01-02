@@ -58,20 +58,16 @@ void beep_setvol(UINT vol) {
 	beepcfg.vol = vol & 3;
 }
 
-void beep_changeclock(void) {
-
-	UINT32	hz;
-	UINT	rate;
-
-	hz = pccore.realclock / 25;
-	rate = beepcfg.rate / 25;
-	beepcfg.samplebase = (1 << 16) * rate / hz;
+void beep_changeclock(void)
+{
+	/* Keep 32 fractional bits per cycle until we have the full event duration. */
+	beepcfg.samplebase = (UINT)(((UINT64)beepcfg.rate << 32) / pccore.realclock);
+	g_beep.clock = soundcfg.lastclock;
 }
 
 void beep_reset(void) {
-
-	beep_changeclock();
 	ZeroMemory(&g_beep, sizeof(g_beep));
+	beep_changeclock();
 	g_beep.mode = 1;
 }
 
@@ -106,7 +102,7 @@ static void beep_eventset(void) {
 
 	BPEVENT	*evt;
 	int		enable;
-	SINT32	clk;
+	UINT32 clk;
 
 	enable = g_beep.low & g_beep.buz;
 	if (g_beep.enable != enable) {
@@ -132,7 +128,7 @@ static void beep_eventset(void) {
 			clk = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
 			evt = g_beep.event + g_beep.events;
 			g_beep.events++;
-			evt->clock = (clk - g_beep.clock) * beepcfg.samplebase;
+			evt->clock = (UINT32)(((UINT64)(clk - g_beep.clock) * beepcfg.samplebase) >> 16);
 			evt->enable = enable;
 			g_beep.clock = clk;
 		}

@@ -53,6 +53,7 @@ static struct {
 	UINT32	intcount;
 	SINT32	clock;
 	UINT	p;
+	BOOL failed;
 	UINT8	buf[S98LOG_BUFSIZE];
 } s98log;
 
@@ -60,15 +61,13 @@ static struct {
 static void s98timer(NEVENTITEM item);
 
 static void sets98event(NEVENTPOSITION absolute) {
-
-	s98log.intcount++;
-	nevent_set(NEVENT_S98TIMER, s98log.clock, s98timer, NEVENT_RELATIVE);
-	(void)absolute;
+	nevent_set(NEVENT_S98TIMER, s98log.clock, s98timer, absolute);
 }
 
 static void s98timer(NEVENTITEM item) {
 
 	if (s98log.fh != FILEH_INVALID) {
+		s98log.intcount++;
 		sets98event(NEVENT_RELATIVE);
 	}
 	(void)item;
@@ -77,7 +76,9 @@ static void s98timer(NEVENTITEM item) {
 static void S98_flush(void) {
 
 	if (s98log.p) {
-		file_write(s98log.fh, s98log.buf, s98log.p);
+		if(!s98log.failed && file_write(s98log.fh, s98log.buf, s98log.p) != s98log.p) {
+			s98log.failed = TRUE;
+		}
 		s98log.p = 0;
 	}
 }
@@ -141,6 +142,7 @@ BRESULT S98_open(const OEMCHAR *filename) {
 	// 初期化
 	s98log.clock = pccore.realclock / 1000;
 	s98log.p = 0;
+	s98log.failed = FALSE;
 
 	// ヘッダの保存
 	ZeroMemory(&hdr, sizeof(hdr));
@@ -332,16 +334,20 @@ BRESULT S98_open(const OEMCHAR *filename) {
 	return(SUCCESS);
 }
 
-void S98_close(void) {
-
+BRESULT S98_close(void)
+{
 	if (s98log.fh != FILEH_INVALID) {
 		S98_putint();
 		S98_putc(0xFD);				/* END MARK */
 		S98_flush();
 		nevent_reset(NEVENT_S98TIMER);
-		file_close(s98log.fh);
+		if(file_close(s98log.fh) != 0) {
+			s98log.failed = TRUE;
+		}
 		s98log.fh = FILEH_INVALID;
+		return s98log.failed ? FAILURE : SUCCESS;
 	}
+	return SUCCESS;
 }
 
 void S98_put(REG8 module, UINT addr, REG8 data) {
@@ -360,6 +366,11 @@ void S98_changeclock(void) {
 }
 
 void S98_sync(void) {
+	/* A guest reset or state load clears the timer, but not the open log. */
+	if(S98_isopened() && !nevent_iswork(NEVENT_S98TIMER)) {
+		S98_changeclock();
+		sets98event(NEVENT_ABSOLUTE);
+	}
 }
 
 BOOL S98_isopened(void)

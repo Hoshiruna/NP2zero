@@ -196,6 +196,10 @@ static void setdefaultcondition(void) {
 	// for S-MPU
 	smpu98.native_status = SMPU_STATUS_ISR|SMPU_STATUS_SSR|SMPU_STATUS_MSR;
 	smpu98.native_intmask = SMPU_INTMASK_ALL;
+	smpu98.native_immbuf_r_len = 0;
+	smpu98.native_immbuf_r_pos = 0;
+	ZeroMemory(smpu98.native_immread_lastmsg, sizeof(smpu98.native_immread_lastmsg));
+	ZeroMemory(smpu98.native_immread_phase, sizeof(smpu98.native_immread_phase));
 	smpu98.mode = SMPUMODE_NATIVE;
 }
 
@@ -1091,20 +1095,26 @@ static void sendmpudata(REG8 data) {
 	}
 }
 
+/* Either port can make the board available, including for the 401 command that enters native mode. */
+static BOOL smpu98_open_ports(void)
+{
+	if(!cm_smpu98[0]) {
+		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
+	}
+	if(!cm_smpu98[1]) {
+		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
+	}
+	smpu98.portBready = cm_smpu98[1]->connect != COMCONNECT_OFF;
+	return cm_smpu98[0]->connect != COMCONNECT_OFF || smpu98.portBready;
+}
+
 // [401 Mode] Data
 void IOOUTCALL smpu98_o0(UINT port, REG8 dat) {
 
 	UINT	sent;
 
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		if (smpu98.mode == SMPUMODE_UART) {
 			sent = cm_smpu98[0]->write(cm_smpu98[0], (UINT8)dat);
 			if(smpu98.portBready && !smpu98.muteB) cm_smpu98[1]->write(cm_smpu98[1], (UINT8)dat);
@@ -1126,16 +1136,8 @@ TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
 
 // [401 Mode] Command
 void IOOUTCALL smpu98_o2(UINT port, REG8 dat) {
-
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		if (smpu98.mode != SMPUMODE_UART) {
 			REG8 phase;
 //			TRACEOUT(("send cmd->%.2x", dat));
@@ -1162,15 +1164,7 @@ TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
 
 // [401 Mode] Data
 REG8 IOINPCALL smpu98_i0(UINT port) {
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF) {
+	if(smpu98_open_ports()) {
 		if (smpu98.r.cnt) {
 			smpu98.r.cnt--;
 #if 0
@@ -1207,16 +1201,8 @@ TRACEOUT(("smpu98 inp %.4x %.2x", port, smpu98.data));
 REG8 IOINPCALL smpu98_i2(UINT port) {
 
 	REG8	ret;
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if ((cm_smpu98[0]->connect != COMCONNECT_OFF) || port == (cs4231.port[10] + 1)) {
 
+	if(smpu98_open_ports() || port == (cs4231.port[10] + 1)) {
 		ret = smpu98.status;
 		if ((smpu98.r.cnt == 0) && (smpu98.intreq == 0)) {
 			ret |= MIDIIN_AVAIL;
@@ -1235,8 +1221,7 @@ REG8 IOINPCALL smpu98_i2(UINT port) {
 		{
 			return(ret);
 		}
-	}
-	else if ((port & 0xff00) == 0x8100) {
+	} else if((port & 0xff00) == 0x8100) {
 		return(0x00);
 	}
 	(void)port;
@@ -1247,16 +1232,8 @@ REG8 IOINPCALL smpu98_i2(UINT port) {
 
 // [Native Mode] Immediate Message/Function
 void IOOUTCALL smpu98_o4(UINT port, UINT16 dat) {
-
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		if((smpu98.native_status & SMPU_STATUS_IRR) == 0){
 			if(smpu98.native_immbuf_w_len < SMPU_IMMBUF_W_LEN){
 				// IMM�������ݏ���
@@ -1273,16 +1250,8 @@ TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
 
 // [Native Mode] Sequence Message/Function
 void IOOUTCALL smpu98_o6(UINT port, UINT16 dat) {
-
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		if((smpu98.native_status & SMPU_STATUS_SRR) == 0){
 			if(smpu98.native_seqbuf_w_len < SMPU_SEQBUF_W_LEN){
 				// SEQ�������ݏ���
@@ -1302,15 +1271,8 @@ void IOOUTCALL smpu98_o8(UINT port, UINT16 dat) {
 
 	UINT16 sent = 0;
 
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		UINT8 *buf = smpu98.native_tmpbuf;
 		switch(dat){
 		case 1:
@@ -1385,16 +1347,8 @@ TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
 
 // [Native Mode] Interrupt Mask
 void IOOUTCALL smpu98_oa(UINT port, UINT16 dat) {
-
-TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+	TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
+	if(smpu98_open_ports()) {
 		smpu98.native_intmask = dat;
 	}
 	(void)port;
@@ -1404,24 +1358,17 @@ TRACEOUT(("smpu98 out %.4x %.2x", port, dat));
 UINT16 IOINPCALL smpu98_i4(UINT port) {
 
 	UINT16	ret = 0xffff;
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+
+	if(smpu98_open_ports()) {
 		if((smpu98.native_status & SMPU_STATUS_ISR) == 0){
 			ret = smpu98.native_immbuf_r[smpu98.native_immbuf_r_pos];
 			smpu98.native_immbuf_r_pos++;
 			if(smpu98.native_immbuf_r_pos >= smpu98.native_immbuf_r_len){
 				smpu98.native_status |= SMPU_STATUS_ISR;
+				smpu98.native_status &= ~SMPU_STATUS_RIR;
 				smpu98.native_immbuf_r_pos = smpu98.native_immbuf_r_len = 0;
 				//smpu98.native_status &= ~SMPU_STATUS_IRR; // XXX: ����ŗǂ��̂�������Ȃ�
 			}
-			smpu98.native_status &= ~SMPU_STATUS_RIR;
 		}
 // TRACEOUT(("smpu98 inp %.4x %.2x", port, ret));
 		return(ret);
@@ -1434,15 +1381,8 @@ UINT16 IOINPCALL smpu98_i4(UINT port) {
 UINT16 IOINPCALL smpu98_i6(UINT port) {
 
 	UINT16	ret = 0xffff;
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+
+	if(smpu98_open_ports()) {
 		if((smpu98.native_status & SMPU_STATUS_SSR) == 0){
 			ret = smpu98.native_seqbuf_r[smpu98.native_seqbuf_r_pos];
 			smpu98.native_seqbuf_r_pos++;
@@ -1464,15 +1404,8 @@ UINT16 IOINPCALL smpu98_i6(UINT port) {
 UINT16 IOINPCALL smpu98_i8(UINT port) {
 
 	UINT16	ret = 0xffff;
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+
+	if(smpu98_open_ports()) {
 		if((smpu98.native_status & SMPU_STATUS_MSR) == 0){
 			ret = smpu98.native_monbuf[smpu98.native_monbuf_pos];
 			smpu98.native_monbuf_pos++;
@@ -1494,15 +1427,8 @@ UINT16 IOINPCALL smpu98_i8(UINT port) {
 UINT16 IOINPCALL smpu98_ia(UINT port) {
 
 	UINT16	ret;
-	
-	if (cm_smpu98[0] == NULL) {
-		cm_smpu98[0] = commng_create(COMCREATE_SMPU98_A, FALSE);
-	}
-	if (cm_smpu98[1] == NULL) {
-		cm_smpu98[1] = commng_create(COMCREATE_SMPU98_B, FALSE);
-		smpu98.portBready = (cm_smpu98[1]->connect != COMCONNECT_OFF);
-	}
-	if (cm_smpu98[0]->connect != COMCONNECT_OFF && cm_smpu98[1]->connect != COMCONNECT_OFF) {
+
+	if(smpu98_open_ports()) {
 		ret = smpu98.native_status & ~(SMPU_INTMASK_ALL << 9) | (smpu98.native_intmask << 9);
 		//if ((smpu98.r.cnt == 0) && (smpu98.intreq == 0)) {
 		//	ret |= MIDIIN_AVAIL;
@@ -1636,68 +1562,62 @@ void smpu98_bind(void) {
 	}
 }
 
-static void smpu98_callback_port(UINT8 dat, UINT8 port) {
-	if(smpu98.native_immread_phase[port] == 0){
-		// 1byte��
-		if(dat & 0x80){
-			smpu98.native_immread_lastmsg[port] = dat;
-			smpu98.native_immread_portbuf[port] = ((UINT16)dat) << 8;
-			if(dat==0xf7){
-				// F7(End of Exclusive)
-				smpu98_writeimm_r(smpu98.native_immread_portbuf[port]);
-			}else if(0xf0 <= dat && dat <= 0xff){
-				// ���C���i���o�[������
-				smpu98.native_immread_portbuf[port] |= (port==0 ? 0x00 : 0x10);
-				smpu98_writeimm_r(smpu98.native_immread_portbuf[port]);
-			}else{
-				// ch�����C���i���o�[�ɕϊ�
-				smpu98.native_immread_portbuf[port] &= 0xf000; // ch������
-				smpu98.native_immread_portbuf[port] |= (port==0 ? 0x00 : 0x10) | (dat & 0x0f); // ch�����C���i���o�[�ϊ�
-				smpu98_writeimm_r(smpu98.native_immread_portbuf[port]);
-			}
-		}else{
-			UINT8 oldmsg = smpu98.native_immread_lastmsg[port]; // ���߂̃��b�Z�[�W�̑���
-			smpu98.native_immread_portbuf[port] = ((UINT16)dat) << 8;
-			switch(oldmsg){
-			case 0xc0:
-			case 0xd0:
-				// 1byte�����i2byte�ڂ�0�Łj
-				smpu98_writeimm_r(smpu98.native_immread_portbuf[port]);
-				break;
-			default:
-				// 2byte�ڂ�҂�
-				smpu98.native_immread_phase[port] = 1;
-			}
-		}
-	}else{
-		// 2byte��
-		smpu98.native_immread_portbuf[port] |= ((UINT16)dat);
-		smpu98_writeimm_r(smpu98.native_immread_portbuf[port]);
+static void smpu98_callback_port(UINT8 data, UINT8 port)
+{
+	UINT16 line = port ? 0x10 : 0;
+	if(data >= 0xf8) {
+		/* Real-time messages may interrupt an incomplete message. */
+		smpu98_writeimm_r((UINT16)(data << 8) | line);
+		return;
+	}
+	/* An odd SysEx payload shares its last word with the end marker. */
+	if(data == 0xf7 && smpu98.native_immread_lastmsg[port] == 0xf0 && smpu98.native_immread_phase[port]) {
+		smpu98_writeimm_r(smpu98.native_immread_portbuf[port] | data);
 		smpu98.native_immread_phase[port] = 0;
+		smpu98.native_immread_lastmsg[port] = 0;
+		return;
+	}
+	if(data & 0x80) {
+		smpu98.native_immread_phase[port] = 0;
+		smpu98.native_immread_lastmsg[port] = data;
+		UINT16 message = (UINT16)((data & 0xf0) << 8) | line | (data & 15);
+		if(data >= 0xf0) {
+			message = (UINT16)(data << 8) | (data == 0xf7 ? 0 : line);
+		}
+		smpu98_writeimm_r(message);
+		return;
+	}
+	if(smpu98.native_immread_phase[port]) {
+		smpu98_writeimm_r(smpu98.native_immread_portbuf[port] | data);
+		smpu98.native_immread_phase[port] = 0;
+		return;
+	}
+	UINT8 status = smpu98.native_immread_lastmsg[port];
+	UINT16 word = (UINT16)data << 8;
+	if((status & 0xe0) == 0xc0 || status == 0xf1 || status == 0xf3) {
+		smpu98_writeimm_r(word);
+	} else {
+		smpu98.native_immread_portbuf[port] = word;
+		smpu98.native_immread_phase[port] = 1;
 	}
 }
 
-void smpu98_callback(void) {
+void smpu98_callback(void)
+{
+	UINT8 data;
 
-	UINT8	data;
-	
-	if (smpu98.mode == SMPUMODE_NATIVE) {
-		if (cm_smpu98[0]) {
-			while((SMPU_IMMBUF_R_LEN < smpu98.native_immbuf_r_len) && (cm_smpu98[0]->read(cm_smpu98[0], &data))) {
-				smpu98_callback_port(data, 0);
-				// XXX: 401�ɂ������Ă���
-				if (!smpu98.r.cnt) {
-					smpu98_int();
-				}
-				setrecvdata(data);
+	if(smpu98.mode == SMPUMODE_NATIVE) {
+		int previous = smpu98.native_immbuf_r_len;
+		for(UINT8 port = 0; port < SMPU_PORTS; ++port) {
+			COMMNG source = cm_smpu98[port];
+			while(source && smpu98.native_immbuf_r_len < SMPU_IMMBUF_R_LEN && source->read(source, &data)) {
+				smpu98_callback_port(data, port);
 			}
 		}
-		if (cm_smpu98[1]) {
-			while((SMPU_IMMBUF_R_LEN < smpu98.native_immbuf_r_len) && (cm_smpu98[1]->read(cm_smpu98[1], &data))) {
-				smpu98_callback_port(data, 0);
-			}
+		if(!previous && smpu98.native_immbuf_r_len) {
+			smpu98_int();
 		}
-	}else{
+	} else {
 		if (cm_smpu98[0]) {
 			while((smpu98.r.cnt < MPU98_RECVBUFS) &&
 				(cm_smpu98[0]->read(cm_smpu98[0], &data))) {

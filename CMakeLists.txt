@@ -299,6 +299,11 @@ option(USE_NETWORK "Use Network" ON)
 option(USE_ASYNCCPU "Use AsyncCPU" OFF)
 option(USE_VST3SDK "Use VST3SDK" OFF)
 
+option(USE_DOSBOX_FPU "Enable the two DOSBox FPU backends for IA-32 (GPL-2.0-or-later)" OFF)
+if(USE_DOSBOX_FPU)
+	list(APPEND NP2kai_ia32_definitions SUPPORT_FPU_DOSBOX SUPPORT_FPU_DOSBOX2)
+endif()
+
 # Platform-specific port selection
 if(MSVC)
 	set(BUILD_WINDOWS ON)
@@ -557,7 +562,7 @@ if(BUILD_SDL)
 		C_VISIBILITY_PRESET hidden
 	)
 	add_library(np2_host SHARED EXCLUDE_FROM_ALL)
-	target_compile_definitions(np2_host PRIVATE NP2_HOST_SHARED SDL_MAIN_HANDLED)
+	target_compile_definitions(np2_host PRIVATE NP2_HOST_SHARED SDL_MAIN_HANDLED SUPPORT_WAVEREC SUPPORT_ASYNC_CPU SUPPORT_KEYDISP)
 	target_include_directories(np2_host PRIVATE ${NP2kai_target_include_dirs})
 	if(BUILD_I286)
 		target_link_libraries(np2_host PRIVATE NP2kai_base NP2kai_SDL3_base)
@@ -570,6 +575,7 @@ if(BUILD_SDL)
 		VISIBILITY_INLINES_HIDDEN ON
 	)
 	if(WIN32)
+		target_link_libraries(np2_host PRIVATE comctl32)
 		set_target_properties(np2_host PROPERTIES PREFIX "")
 	endif()
 

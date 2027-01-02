@@ -70,10 +70,13 @@ static void nc_destroy(SXSIDEV sxsi) {
 static void sxsi_disconnect(SXSIDEV sxsi) {
 
 	if (sxsi) {
-		if (sxsi->flag & SXSIFLAG_FILEOPENED) {
 #if defined(SUPPORT_IDEIO)
+		/* A flushed CD is still present even when its file handle is closed. */
+		if(sxsi->flag & SXSIFLAG_READY) {
 			ideio_notify(sxsi->drv, 0);
+		}
 #endif
+		if(sxsi->flag & SXSIFLAG_FILEOPENED) {
 			(*sxsi->close)(sxsi);
 		}
 		if (sxsi->flag & SXSIFLAG_READY) {
@@ -242,6 +245,27 @@ char cdchange_flag = 0;
 static uint64_t cdchange_reqtime = 0;
 REG8 cdchange_drv;
 OEMCHAR cdchange_fname[MAX_PATH];
+
+int sxsi_pending_cd(const OEMCHAR** path)
+{
+	if(path) {
+		*path = cdchange_flag ? cdchange_fname : NULL;
+	}
+	return cdchange_flag ? (int)cdchange_drv : -1;
+}
+
+void sxsi_cancel_cd_change(void)
+{
+	if(!cdchange_flag) {
+		return;
+	}
+	nevent_reset(NEVENT_CDWAIT);
+	nevent_waitreset(NEVENT_CDWAIT);
+	cdchange_flag = 0;
+	cdchange_drv = 0xff;
+	cdchange_fname[0] = '\0';
+}
+
 void cdchange_timeoutproc(NEVENTITEM item) {
 
 	if(!cdchange_flag) return;
@@ -299,33 +323,19 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 			}
 			if ((fname == NULL) || (fname[0] == '\0')) {
 				int num = drv & 0x03;
-				if (sxsi->flag & SXSIFLAG_FILEOPENED) {
-					ideio_notify(sxsi->drv, 0);
-					(*sxsi->close)(sxsi);
-				}
-				if (sxsi->flag & SXSIFLAG_READY) {
-					(*sxsi->destroy)(sxsi);
-				}
-				file_cpyname(sxsi->fname, _T("\0\0\0\0"), 1);
-				sxsi->flag = 0;
-				file_cpyname(np2cfg.idecd[num], _T("\0\0\0\0"), 1);
+				sxsi_disconnect(sxsi);
+				sxsi->fname[0] = '\0';
+				np2cfg.idecd[num][0] = '\0';
 				sysmng_updatecaption(1); // SYS_UPDATECAPTION_FDD
 				return(SUCCESS);
 			}
 			else {
 				if((sxsi->flag & SXSIFLAG_READY) && (_tcsnicmp(sxsi->fname, OEMTEXT("\\\\.\\"), 4)!=0 || _tcsicmp(sxsi->fname, np2cfg.idecd[drv & 0x0f])==0) ){
 					// いったん取り出す
-					if (sxsi->flag & SXSIFLAG_FILEOPENED) {
-						ideio_notify(sxsi->drv, 0);
-						(*sxsi->close)(sxsi);
-					}
-					if (sxsi->flag & SXSIFLAG_READY) {
-						(*sxsi->destroy)(sxsi);
-					}
-					sxsi->flag = 0;
+					sxsi_disconnect(sxsi);
 					cdchange_drv = drv;
-					file_cpyname(sxsi->fname, _T("\0\0\0\0"), 1);
-					file_cpyname(np2cfg.idecd[drv & 0x03], _T("\0\0\0\0"), NELEMENTS(cdchange_fname));
+					sxsi->fname[0] = '\0';
+					np2cfg.idecd[drv & 0x03][0] = '\0';
 					file_cpyname(cdchange_fname, fname, NELEMENTS(cdchange_fname));
 					cdchange_flag = 1;
 					cdchange_timeoutset();
@@ -342,7 +352,7 @@ BRESULT sxsi_devopen(REG8 drv, const OEMCHAR *fname) {
 					}
 				}else{
 					int num = drv & 0x03;
-					file_cpyname(np2cfg.idecd[num], _T("\0\0\0\0"), 1);
+					np2cfg.idecd[num][0] = '\0';
 				}
 				sysmng_updatecaption(1); // SYS_UPDATECAPTION_FDD
 				ideio_mediachange(drv);

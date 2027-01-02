@@ -8,7 +8,7 @@
 #define	JSEVENTS	512
 
 typedef struct {
-	SINT32	clock;
+	UINT32 sample;
 	SINT32	pcm;
 } JSEVT;
 
@@ -38,11 +38,11 @@ static UINT jswrite(COMMNG self, UINT8 data) {
 	pcm = data << 5;
 	js->pcm = pcm;
 #if defined(JSEVENTS)
-	if (js->events < JSEVENTS) {
-		JSEVT *e;
-		e = js->event + js->events;
-		e->clock = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK -
-														soundcfg.lastclock;
+	if(js->events < JSEVENTS && soundcfg.clockbase) {
+		JSEVT* e = js->event + js->events;
+		const UINT32 elapsed = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK - soundcfg.lastclock;
+		const UINT64 scaled = (UINT64)elapsed * soundcfg.rate + soundcfg.fraction;
+		e->sample = (UINT32)(scaled / soundcfg.clockbase);
 		e->pcm = pcm;
 		js->events++;
 		if (js->events == JSEVENTS) {
@@ -79,23 +79,12 @@ static void SOUNDCALL js_getpcm(CMJAST hdl, SINT32 *pcm, UINT count) {
 	SINT32	pcmdata;
 
 #if defined(JSEVENTS)
-	UINT	pos;
-	UINT	pterm;
-	JSEVT	*e;
-	JSEVT	*eterm;
-
-	pos = 0;
-	e = hdl->event;
-	eterm = e + hdl->events;
-	hdl->events = 0;
+	UINT pos = 0;
+	JSEVT* e = hdl->event;
+	const JSEVT* end = e + hdl->events;
 	pcmdata = hdl->lastpcm;
-	hdl->lastpcm = hdl->pcm;
-	while(e < eterm) {
-		pterm = (e->clock * soundcfg.hzbase) / soundcfg.clockbase;
-		if (pterm >= count) {
-			break;
-		}
-		while(pos < pterm) {
+	while(e < end && e->sample <= count) {
+		while(pos < e->sample) {
 			pos++;
 			pcm[0] += pcmdata;
 			pcm[1] += pcmdata;
@@ -104,10 +93,17 @@ static void SOUNDCALL js_getpcm(CMJAST hdl, SINT32 *pcm, UINT count) {
 		pcmdata = e->pcm;
 		e++;
 	}
-	count -= pos;
-	if (e >= eterm) {
+	/* One sync can span several mixer blocks. Keep later writes for the next block. */
+	hdl->events = (UINT)(end - e);
+	for(UINT i = 0; i < hdl->events; ++i) {
+		hdl->event[i] = e[i];
+		hdl->event[i].sample -= count;
+	}
+	if(!hdl->events) {
 		pcmdata = hdl->pcm;
 	}
+	hdl->lastpcm = pcmdata;
+	count -= pos;
 #else
 	pcmdata = hdl->pcm;
 #endif

@@ -82,19 +82,230 @@ When adding shared sources or changing feature flags, update the native project,
 `np2_host` source lists and definitions in [CMakeLists.txt](CMakeLists.txt).
 
 The Windows application starts the machine in the main window. F11 opens
-the menu, F12 toggles mouse capture and Alt+Enter switches fullscreen.
-Mouse capture starts off. **Emulate > Pause** preserves the current frame
-and adds `[PAUSED]` to the title. **Reset** keeps the current pause state.
-**Load VM config...** restarts the machine with the selected local file.
-A missing native library or failed device shows an error and exits.
-Greyed-out commands, including media changes, are not yet available.
+the menu and Alt+Enter toggles fullscreen. Middle-click the display to
+capture the mouse. Middle-click again to release it.
+**Emulate > Pause** preserves the current frame and adds `[PAUSED]` to
+the title. **Reset** keeps the current pause state.
 
-**Emulate > Configure...** pauses the machine and opens the Audio, Screen
-and Joystick tabs. Closing the dialog restores the previous pause state.
-Screen menu changes apply to the current session. **Save** in the dialog
-writes only changed keys for the next start. **Cancel** discards edits.
+You can also start the desktop with a configuration and disk images:
+
+```powershell
+NP2.Desktop.exe -f -i "D:\PC98\game.npcfg" "D:\PC98\boot.d88" "D:\PC98\disc.iso"
+```
+
+`-f` starts in fullscreen. Use `-i path`, `-ipath`, `-c path` or
+`--config path` for one configuration, or pass the configuration file
+by itself. Windows also accepts `/f` and `/i`. Images go to matching
+drives in order. A successfully restored session keeps its own disks
+and ignores the images on the command line.
+
+**Screen > Window size** offers eight scales from 0.5× to 4×. At 1×,
+each guest pixel occupies one display pixel on Windows. Large windows
+shrink to fit the monitor. Under **Configure... > Screen > Display**, enable
+**Remember window size** to restore the scale when you reopen the
+configuration. On Windows, **Allow resizing** lets
+you drag a window edge. The desktop remembers that custom size until you
+choose another scale. Fullscreen and maximized sizes are excluded.
+
+**Configure... > Screen > Filters** edits up to three profiles, each with up to
+three filters. Choose the active profile, enable filtering and check the
+stages you want. The desktop applies them from top to bottom when you
+save. **Cancel** discards edits to all profiles. For smoothing, smaller
+sample counts reduce the work per frame.
+
+On Windows, **Screen > Window options** lets you hide the menu bar or
+switch to a borderless window. Press **F11** to show the menu, then
+choose **Screen > Window options > Standard** to restore the frame.
+To drag a borderless window by its display, release the mouse and leave
+**Allow input without mouse capture** off under **Configure... > Mouse**.
+
+Under **Configure... > Screen > Display**, **Remember window position**
+is on by default. Each configuration keeps
+the position of the normal window when you move it. If the saved monitor
+is missing, the window opens on the primary display. **Snap to screen
+edges** aligns the window with the monitor's work area as you drag it.
+**Always on top** keeps the emulator above other windows.
+**Center window** moves a normal window to the middle of its current monitor.
+
+Turn off **Other > Run in background** to pause when you switch to
+another application. Returning to the emulator preserves a manual pause.
+To keep the guest running silently, leave background execution on and
+turn off **Background sound**. With a separate SDL display, either the
+display or the control window can keep the emulator active.
+
+The **Other** menu also opens auxiliary windows. They stay active
+alongside the emulator. Each configuration remembers which windows were
+open and where you placed them. If a monitor is missing, the windows
+open near the emulator.
+
+- **Soft keyboard** sends PC-98 keystrokes. Hold the pointer down to hold
+  a key. Releasing the pointer, switching windows or pausing releases the key.
+- **Key display** shows FM and PSG activity or the 16 MIDI output channels.
+  Choose **FM** or **MIDI** at the top of the window.
+- **Memory map** (IA-32 only) shows the first 16 MiB of physical memory in
+  4 KiB blocks. It refreshes four times a second and skips page tables
+  that would require reading a device.
+- **Tool window** lets you open or eject floppy images, pause, reset and
+  exit. The lights show floppy and hard disk or CD activity. Each drive
+  remembers eight recent images by default, even when the window is closed.
+  Set `TWNDHIST` in the main configuration section to choose a limit from
+  1 to 64. Selecting an image mounts it. History alone never mounts a disk.
+
+Choose **Skin > Open skin...** in the tool window to load a local Win32
+skin (`.ini` or `.txt`). Keep the BMP named by `MAIN` in the skin folder
+or a subfolder. The desktop reads the `[ToolWindow]` layout, font, buttons
+and activity lights. Drives without a full set of controls get a standard
+row below the artwork. The menu lists the last four skins. Choose
+**Skin > Default** to restore the standard layout.
+
+The desktop stores window settings in `[NP2 tool]`, `[Soft Keyboard]`,
+`[Key Display]` and `[Memory Map]`. Relative skin and history paths start
+in the configuration folder. Saving a copy in another folder preserves
+the original file locations.
+
+Under **Configure... > Keyboard**, F12 defaults to **Mouse capture**
+(`F12_COPY=0`, as in Win32). Select **None** to leave F12 unassigned.
+**No wait (hold)** runs at full speed until you release F12. **No wait
+(toggle)** switches the Screen menu setting. **WAB relay switch** switches
+between PC-98 and accelerator video when a Cirrus board is active.
+
+**Intercept system shortcuts** sends supported shortcuts to the guest
+while the display has focus. F11 opens the menu and releases the keyboard.
+With interception enabled, Ctrl+Alt+Scroll Lock sends Ctrl+Alt+Del to the
+guest. Some shortcuts remain reserved by the operating system.
+On Windows, **Configure... > Mouse > Use raw input** reads relative
+movement directly while the mouse is captured. If raw input is unavailable
+or the device reports absolute positions, the desktop uses cursor movement.
+Reload the configuration after changing these input options.
+
+**Emulate > Load VM config...** opens a desktop configuration
+(`.npcfg` or `.cfg`). The file must use UTF-8 and contain the section
+for your build: `[NekoProject21kai]` for IA-32 or `[NekoProjectIIkai]`
+for the 16-bit core. The desktop checks the file before restarting.
+Only open configurations you trust, as they can enable shared folders.
+**Other > Help...** opens a quick reference without leaving the emulator.
+
+The desktop uses `np2title` for the window title. A profile with
+`READONLY=true` shows **[Read-only]** in the title. **Apply** keeps edits
+in memory. Choose **Emulate > Save VM config...** and a new filename to
+make a writable copy. Reload that copy to apply hardware changes.
+
+The two speed menus read up to eight CPU multipliers from `CPUMMENU` and
+nine speed percentages from `CPUSMENU`. Separate entries with commas;
+zero ends the list. Under **Configure... > System**, enable confirmation
+before resetting, switching configurations or quitting.
+
+Open **Configure... > Joystick** to swap buttons 1 and 2 or repeat
+presses while you hold a button. For repeated clicks, open
+**Configure... > Mouse**. These changes apply when you resume.
+
+Under **Configure... > System**, you can run startup tests (ITF) or
+speed up the memory test. Both settings take effect on the next reset.
+All five settings are saved to the active configuration.
+
+**Other > Shortcut key** controls Alt+Enter and Alt+F4. Both are on by
+default. **Actions > Send Ctrl+Alt+Del** sends the keys to the PC-98.
+**Paste Clipboard Text** types the clipboard into the guest. Choose
+**Stop Pasting** to cancel. ASCII and half-width kana work by default.
+For full-width Japanese text, select **BASIC** or **DOS** under
+**Configure... > Keyboard > Kanji paste** to match the guest program.
+
+**Actions > Copy Text V-RAM** copies the 80 × 25 text layer as Unicode,
+preserving spaces and line breaks. **Copy PC-98 Screen** and **Copy WAB
+Screen** copy the last frame drawn by each display at its original size,
+without rotation or menus. An inactive display can show an older image.
+If the selected display has yet to draw a frame, the clipboard stays unchanged.
+
+Enable **Other > Allow drag and drop** to drop local disk images onto
+the window. Images go to matching drives in order, skipping disabled
+drives. To use FDD3 or FDD4, enable them under **Configure... > System**
+and reload the configuration. Hard disk changes take effect on reset.
+Hold Shift while dropping images to reset after mounting them. Drop a VM configuration
+by itself and confirm the restart to switch profiles.
+
+Enable **List nearby images** under **Configure... > System** (`dirfdlst`)
+to switch disks from the FDD menu. Opening the menu lists up to 20 files
+with the mounted image's extension in the same folder, in numeric order.
+
+**Other > Save BMP screenshot...** captures the original, unrotated frame
+without menus or window borders. **Save screen as TXT...** reads the
+80 × 25 text layer and saves it in Shift-JIS. Text drawn as graphics
+doesn't appear in the file.
+
+Under **Other**, choose **Start S98 log...** to log sound chip register
+writes or **Start WAV recording...** to record 16-bit stereo audio.
+WAV recording requires audio to be enabled. Only one recording can run
+at a time. Pausing the emulator pauses recording. Use the same menu item
+to stop and save the file. Switching profiles or quitting also stops
+and saves the recording.
+
+**Emulate > Configure...** pauses the machine. The dialog covers system
+hardware, display, audio, input, MIDI, ports, networking and shared folders.
+The available options depend on the native build. Closing the dialog
+restores the previous pause state. **Screen > Screen settings...** opens
+the Screen page directly. **Save** writes only changed keys. Window
+preferences, frame interval, No wait, display sync, real palettes, video
+filters and CPU timing controls take effect on save. Restart the emulator
+or reload the configuration for hardware changes. **Cancel** discards edits.
 The editor preserves other sections, standalone comments, line endings
 and the optional UTF-8 BOM. Reload the configuration if it changes on disk.
+
+**System** includes BIOS, D-segment RAM and bank memory (BMS) options.
+The BMS port is hexadecimal. Each bank adds 128 KiB. **Screen** controls
+wide graphics and PEGC plane mode. **Keyboard** sets the repeat delay
+and interval in milliseconds. **Harddisk > IDE option...** can skip
+data tracks during CD audio playback.
+
+Under **Configure... > MIDI**, choose an input for MPU-PC98II or for each
+S-MPU port. Windows lists WinMM devices by name. Linux lists raw MIDI
+devices under `/dev/snd` and `/dev`. Choose **Refresh** after connecting
+a device. S-MPU uses both inputs in native mode and only port A in
+MPU-401 compatibility mode.
+
+Under **Configure... > Ports**, choose **Capture printer output** or
+**Enable JAST Sound**. They share the parallel port. After the guest
+finishes printing, choose **Actions > Finish current print job...**.
+
+- **Save PRN...** saves the original bytes in any mode. On Windows,
+  **Print raw** sends those bytes to a compatible printer.
+- Select **NEC PR201** or **Epson ESC/P** to match the guest printer
+  driver. **Save PDF...** centers the 8 × 11 inch print area on A4 pages.
+  On Windows, **Print pages** fits the rendered pages to the printer's
+  printable area.
+
+The renderer handles basic text, JIS characters, color and common bit
+images. Japanese text needs an installed font with the matching glyphs.
+ESC/P supports 24-pin user-defined characters, including superscripts
+and subscripts, and both uncompressed and run-length encoded raster
+graphics up to 360 dpi. It also accepts positioning units, vertical
+positioning and page margins within the print area.
+PR201 downloaded characters, 9-pin font definitions and ESC/P TIFF mode
+aren't supported. If rendering fails, you can still save the PRN.
+Rendering is limited to 100 pages, 500,000 characters and 100 million
+dot positions per job.
+
+**Cancel** keeps the job in memory, including when you cancel a profile
+switch or a normal exit. Each job holds up to 64 MiB. If the buffer fills
+up, you can save the partial file or discard it.
+
+Under **Emulate > Configure... > System**, enable **Show the State menu**
+to save or load slots 0–9. **Save on exit and resume next time** uses a
+separate file. Both options take effect when you save the settings.
+The desktop saves before a normal exit or a configuration switch. If you
+cancel a restore or it fails, that session won't replace the resume file.
+
+Each configuration path has its own folder under
+`%LOCALAPPDATA%\NP2zero\States` on Windows. Hover over a save slot to see
+its path. Files are named `np2.S00` through `np2.S09` and `np2.sav`.
+Only load trusted states from a compatible build. States reference disk
+images; they don't back up or roll back disk contents.
+
+To share a folder with DOS, enable **Host Drive** and choose an existing
+folder. Relative paths start in the configuration file's directory. The
+guest can read files by default. Changing the folder clears the write and
+delete permissions. After reloading the configuration, run
+[`HOSTDRV.COM`](tools/np2tool/HOSTDRV.COM) in DOS with a free drive letter,
+for example `HOSTDRV H` to mount the folder as `H:`.
 
 Linux and macOS retain the separate SDL video window. To publish from a
 separate SDL3 CMake build, use the `np2_avalonia` target. It passes the
@@ -127,29 +338,40 @@ the child and handles keyboard, mouse, joystick and audio.
 Use `np2_host_set_video_mode` and `np2_host_set_frame_pacing` for live
 display changes. Use `np2_host_set_mouse_capture` to request capture and
 `np2_host_set_menu_active` to suspend guest input during menu navigation.
+While paused, call `np2_host_set_video_filter` with the enable flag,
+zero-based profile index and 72 unsigned 32-bit values in INI order
+(three profiles × three stages × eight values). Pass 72 as the count.
 After stepping, `np2_host_take_shortcuts()` consumes pending desktop shortcuts.
+Handle `NP2_HOST_CLOSE` through the normal close dialog so the user can
+finish a print job or save the session before shutdown.
 While paused, the device query remains available and a settings query with
 a null path reads the current values without reloading the configuration.
 
 With the emulator closed, `np2_host_read_settings(path, visit)` reports the
 resolved configuration path, INI section, device name buffer capacity in
 bytes and effective settings. Pass a null path to use the desktop defaults.
-`np2_host_list_devices(kind, visit)` returns playback names or zero-based
-joystick indices as keys and device names as values. Use `NP2_HOST_PLAYBACK`
-or `NP2_HOST_JOYSTICK`. Both queries call the visitor synchronously. Copy
+`np2_host_list_devices(kind, visit)` lists playback devices, joysticks,
+MIDI inputs, MIDI outputs or MIDI modules. The visitor receives a key
+and a display name. Joystick keys are zero-based indices.
+Both queries call the visitor synchronously. Copy
 the UTF-8 strings during each callback and wait for the query to return
 before calling another host function.
 
 1. Call `np2_host_open(NULL)` for the desktop defaults or pass a UTF-8 path
    to a readable configuration file. The file's directory is the initial
-   BIOS directory. The library skips the desktop menu, configuration writes
-   and automatic resume files.
+   BIOS directory. The caller manages menus, configuration writes and
+   automatic resume files.
 2. Call `np2_host_step()` from the GUI event loop. Each call pumps events
    and runs at most one frame. On `NP2_HOST_OK`, schedule another call.
-   On `NP2_HOST_WAIT`, yield before calling again.
+   On `NP2_HOST_WAIT` while running, `np2_host_frame_delay_ms()` gives the
+   suggested delay before the next call. Keep the GUI responsive during the wait.
 3. Use `np2_host_set_paused(1)` to pause and `np2_host_set_paused(0)` to
    resume. Keep stepping while paused so the window can repaint and close.
    `np2_host_reset()` resets the machine and preserves the pause state.
+   While paused, save to a private temporary file with `np2_host_save_state()`
+   or call `np2_host_load_state(path, 0)`. On `NP2_HOST_DISK_CHANGED`,
+   show the details from `np2_host_error()` and retry with 1 only if the
+   user agrees.
 4. On `NP2_HOST_EXIT`, stop scheduling calls and call `np2_host_close()`.
    You can also close directly. Closing twice is safe.
 
@@ -170,20 +392,42 @@ the window and renderer. The Win32 frontend keeps Direct3D and DirectDraw.
 | --- | --- |
 | `Fullscreen` | Set to `true` to start fullscreen. |
 | `Rotation` | 0 for normal, 1 for 90° left, 2 for 90° right. |
-| `SkpFrame` | 0 for automatic pacing, 1 to draw every frame, 2–255 to draw one frame per interval. |
+| `SkpFrame` | 0 for automatic pacing, 1 to draw every frame, 2–255 to draw one frame per interval. Fixed intervals still advance audio and input on every emulated frame. |
 | `s_NOWAIT` | Set to `true` to run without waiting for the frame clock. |
+| `CPUSTABF` | Maximum number of late frames to catch up. Zero disables the stabilizer. |
+| `ASYNCCPU` | Enable dynamic CPU clock adjustment. No wait suspends adjustment. |
+| `ASYNCLVL` | Dynamic CPU priority, from 0 for timing stability to 100 for performance. |
+| `DspClock` | Show CPU speed (1), frame rate (2), both (3), or neither (0) in the desktop title bar. |
+| `calendar` | Use local time when true or the virtual calendar when false. |
+| `CAL_VOFS` | Virtual calendar offset from local time in seconds at startup. |
 
 ## Native timing and threads
 
 The SDL desktop uses a monotonic millisecond clock for waits. The core uses
 the performance counter and its frequency for high-resolution timing. The
-Windows frontend keeps its existing timer selection. Guest calendar time
-still comes from the host clock.
+Windows frontend keeps its existing timer selection.
+
+Under **Configure... > System**, **Dynamic CPU clock adjustment** lowers
+the multiplier when frames run late and raises it up to the selected CPU
+speed when there is time to spare. **CPU clock stabilizer** lets the
+emulator catch up after a delay. **Other > Show CPU clock** and
+**Show frame rate** report emulated MHz and rendered frames per second.
+
+**Other > Calendar...** switches between the computer's local time and
+a virtual clock that advances while the emulator runs. Enter a date from
+1980 through 2079, or choose **Set to now** to copy the local time.
+Use **Emulate > Save VM config...** to keep the calendar, clock adjustment
+and title bar settings for the next session.
 
 The examples in [tests/sample/np2_thread/](tests/sample/np2_thread/) and
 [tests/sample/np2_tickcount/](tests/sample/np2_tickcount/) link against
 `np2_runtime` and SDL3. Each returns zero on success. The queue example covers
 closing a queue, draining it and reusing a full ring.
+
+Run `python tests/check_frame_pacing.py path/to/np2_host.dll` with an existing
+host library to check frame intervals and No wait. The test also compares
+WAV sample counts with CPU cycles at fixed and alternating multipliers.
+It uses a temporary configuration and SDL dummy devices.
 
 ## SDL3 desktop input
 
@@ -616,14 +860,11 @@ and be careful hosting when reporting.)
 <details><summary>
 Video filter
 </summary><div>
-To enable and select profile, control by menu.<br>
-Video filter1 have 3 profiles.<br>
-<br>
-A profile include 3 filters.<br>
-Filters are applied in order.<br>
-filter0 -&gt; filter1 -&gt; filter2<br>
-<br>
-Filter's parameters are set to 'vf1_p(profile no)_p(filter no)' to 8 params.
+Choose **Configure... > Screen > Filters** in the desktop. Profiles and stages
+are numbered 1–3 in the dialog and 0–2 in the file. Each
+`vf1_p<profile>_p<stage>` row contains eight comma-separated integers.
+For example, `vf1_p0_p0 = 1,3,8,0,0,255,0,0` enables grayscale for the
+first stage of profile 1.
 
 |Param No|Name|value|
 |:---:|:---:|:---:|
@@ -640,14 +881,14 @@ Filter's parameters are set to 'vf1_p(profile no)_p(filter no)' to 8 params.
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 |0|THRU|-|-|-|-|-|-|
 |1|NP(Nega/Posi) invert|-|-|-|-|-|-|
-|2|Depth down|0-7:downbits<br>(default 7)|-|-|-|-|-|
-|3|Grey|0-8:Grey depth|0-359:H of white<br>(default 0)|0-255:S of white<br>(default 0)|0-255:V of white<br>(default 255)|-|-|
+|2|Reduce color depth|0–7 bits removed|-|-|-|-|-|
+|3|Grayscale|0–8 bits (0 uses 8)|White hue 0–360|White saturation 0–255|White value 0–255|-|-|
 |4|V Gamma|1-255:Gamma*10<br>(default 10)|-|-|-|-|-|
-|5|Rotate H|0-359:Rotate H<br>(default 0)|-|-|-|-|-|
-|6|HSV smoothing|5-25:Radius*10<br>(default 5)|1/3/5:Sample count<br>(default 3)|0-180:Merge H diff<br>(default 30)|0-128:Merge S diff<br>(default 30)|0-128:Merge V diff<br>(default 90)|Weight 0:Same/1:Linear/2:Sign<br>(default 0)|
-|7|RGB smoothing|5-25:Radius*10<br>(default 5)|1/3/5:Sample count<br>(default 3)|0-128:Merge R diff<br>(default 30)|0-128:Merge G diff<br>(default 30)|0-128:Merge B diff<br>(default 30)|Weight 0:Same/1:Linear/2:Sign<br>(default 0)|
+|5|Rotate hue|0–360 degrees|-|-|-|-|-|
+|6|HSV smoothing|Radius ×10: 5–25|Samples: 1–5|H limit: 0–180|S limit: 0–128|V limit: 0–128|Weight: 0–2|
+|7|RGB smoothing|Radius ×10: 5–25|Samples: 1–5|R limit: 0–128|G limit: 0–128|B limit: 0–128|Weight: 0–2|
 
-HSV/RGB smoothing is heavy to work.<br>
+Smoothing weights: 0 = uniform, 1 = linear, 2 = cosine.
 </div></details>
 
 ## Release

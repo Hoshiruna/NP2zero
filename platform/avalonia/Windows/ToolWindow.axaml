@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.ToolWindow" x:ClassModifier="Internal" Title="NP2 tools"
+        Width="500" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        ShowActivated="False" Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+    <Style Selector="Button">
+      <Setter Property="MinWidth" Value="65" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+  <StackPanel Margin="10" Spacing="9">
+    <Viewbox x:Name="Artwork" IsVisible="False" HorizontalAlignment="Center" />
+    <StackPanel x:Name="Drives" Spacing="5" />
+    <Separator />
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="SkinMenu" Content="Skin ▾" />
+        <Button x:Name="Pause" Content="Pause" />
+        <Button x:Name="Reset" Content="Reset" />
+        <Button x:Name="Power" Content="Exit" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+        <Border x:Name="DiskLight" Width="9" Height="9" CornerRadius="5" />
+        <TextBlock Text="HDD / CD" Foreground="#536174" />
+      </StackPanel>
+    </DockPanel>
+    <TextBlock x:Name="SkinError" IsVisible="False" Foreground="#922C25" TextWrapping="Wrap" />
+  </StackPanel>
+</Window>

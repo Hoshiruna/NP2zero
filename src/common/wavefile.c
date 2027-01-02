@@ -64,6 +64,7 @@ struct TagWaveFile
 	UINT nChannels;			/*!< The number of the channel */
 
 	UINT nDataSize;			/*!< The size of the file */
+	BOOL failed;
 	UINT8* lpCurrent;		/*!< The current */
 	UINT nRemain;			/*!< The remain of the buffer */
 	UINT8 buffer[4096];		/*!< The buffer */
@@ -133,9 +134,13 @@ static void FlashBuffer(WAVEFILEH hWave)
 	UINT nSize;
 
 	nSize = (UINT)(hWave->lpCurrent - hWave->buffer);
-	if (nSize)
-	{
-		hWave->nDataSize += file_write(hWave->fh, hWave->buffer, nSize);
+	if(nSize && !hWave->failed) {
+		/* RIFF stores the payload length plus 36 header bytes in a DWORD. */
+		if(hWave->nDataSize > 0xffffffffU - 36 - nSize || file_write(hWave->fh, hWave->buffer, nSize) != nSize) {
+			hWave->failed = TRUE;
+		} else {
+			hWave->nDataSize += nSize;
+		}
 	}
 	hWave->lpCurrent = hWave->buffer;
 	hWave->nRemain = sizeof(hWave->buffer);
@@ -219,8 +224,8 @@ WAVEFILEH wavefile_create(const OEMCHAR *lpFilename, UINT nRate, UINT nBits, UIN
  */
 UINT wavefile_write(WAVEFILEH hWave, const void *lpBuffer, UINT cbBuffer)
 {
-	if (hWave == NULL)
-	{
+	UINT requested = cbBuffer;
+	if(!hWave || hWave->failed) {
 		return 0;
 	}
 	while (cbBuffer)
@@ -236,21 +241,28 @@ UINT wavefile_write(WAVEFILEH hWave, const void *lpBuffer, UINT cbBuffer)
 			FlashBuffer(hWave);
 		}
 	}
-	return 0;
+	return hWave->failed ? 0 : requested;
 }
 
 /**
  * Close
  * @param[in] hWave The handle of wave
  */
-void wavefile_close(WAVEFILEH hWave)
+BRESULT wavefile_close(WAVEFILEH hWave)
 {
-	if (hWave)
-	{
-		FlashBuffer(hWave);
-		file_seek(hWave->fh, 0, FSEEK_SET);
-		WriteHeader(hWave);
-		file_close(hWave->fh);
-		_MFREE(hWave);
+	BOOL failed;
+	if(!hWave) {
+		return SUCCESS;
 	}
+	FlashBuffer(hWave);
+	/* Keep complete blocks playable even if the last write failed. */
+	failed = hWave->failed;
+	if(file_seek(hWave->fh, 0, FSEEK_SET) != 0 || WriteHeader(hWave) != SUCCESS) {
+		failed = TRUE;
+	}
+	if(file_close(hWave->fh) != 0) {
+		failed = TRUE;
+	}
+	_MFREE(hWave);
+	return failed ? FAILURE : SUCCESS;
 }

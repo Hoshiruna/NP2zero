@@ -13,6 +13,8 @@ typedef void (*NP2DeviceVisitor)(const char *name, void *context);
 /* Names are UTF-8. An empty name follows the system playback device. */
 void np2_audio_init(void);
 int np2_audio_take_error(char *message, unsigned size);
+/* Return queued input milliseconds or -1 when inactive. Counters last until quit. */
+int32_t np2_audio_status(uint32_t* underruns, uint32_t* dropped_blocks);
 void np2_audio_quit(void);
 void np2_audio_devices(NP2DeviceVisitor visit, void *context);
 void np2_audio_select(const char *name);

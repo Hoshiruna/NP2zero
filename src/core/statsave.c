@@ -307,7 +307,9 @@ static int statflag_readsection(SFFILEH sffh) {
   }
   if ((sffh->stat == 0) &&
       (file_read(sffh->fh, &sffh->sfh.hdr, sizeof(sffh->sfh.hdr)) ==
-       sizeof(sffh->sfh.hdr))) {
+       sizeof(sffh->sfh.hdr)) &&
+      (UINT64)sffh->secpos + sizeof(sffh->sfh.hdr) + sffh->sfh.hdr.size + 15 <=
+          0xffffffffU) {
     sffh->stat = SFFILEH_BLOCK;
     sffh->sfh.pos = 0;
     return (STATFLAG_SUCCESS);
@@ -317,8 +319,8 @@ static int statflag_readsection(SFFILEH sffh) {
 }
 
 int statflag_read(STFLAGH sfh, void *buf, UINT size) {
-
-  if ((sfh == NULL) || (buf == NULL) || ((sfh->pos + size) > sfh->hdr.size)) {
+  if ((sfh == NULL) || (buf == NULL) || (sfh->pos > sfh->hdr.size) ||
+      (size > sfh->hdr.size - sfh->pos)) {
     goto sfr_err;
   }
   if (size) {
@@ -498,6 +500,14 @@ static int statflag_writepath(STFLAGH sfh, const OEMCHAR *path, UINT ftype,
   return (statflag_write(sfh, &sp, sizeof(sp)));
 }
 
+static int statflag_readpath(STFLAGH sfh, STATPATH *sp) {
+  if (statflag_read(sfh, sp, sizeof(*sp)) != STATFLAG_SUCCESS ||
+      sp->path[NELEMENTS(sp->path) - 1] != 0) {
+    return STATFLAG_FAILURE;
+  }
+  return STATFLAG_SUCCESS;
+}
+
 static int statflag_checkpath(STFLAGH sfh, const OEMCHAR *dvname) {
 
   int ret;
@@ -507,13 +517,16 @@ static int statflag_checkpath(STFLAGH sfh, const OEMCHAR *dvname) {
   DOSDATE dosdate;
   DOSTIME dostime;
 
-  ret = statflag_read(sfh, &sp, sizeof(sp));
+  ret = statflag_readpath(sfh, &sp);
+  if (ret != STATFLAG_SUCCESS) {
+    return ret;
+  }
   if (sp.path[0]) {
     fh = file_open_rb(sp.path);
     if (fh != FILEH_INVALID) {
-      file_getdatetime(fh, &dosdate, &dostime);
+      int date_error = file_getdatetime(fh, &dosdate, &dostime);
       file_close(fh);
-      if ((memcmp(&sp.date, &dosdate, sizeof(dosdate))) ||
+      if (date_error || (memcmp(&sp.date, &dosdate, sizeof(dosdate))) ||
           (memcmp(&sp.time, &dostime, sizeof(dostime)))) {
         ret |= STATFLAG_DISKCHG;
         OEMSNPRINTF(buf, sizeof(buf), str_updated, dvname);
@@ -695,24 +708,38 @@ static int nevent_write(STFLAGH sfh, NEVENTID num) {
   return (statflag_write(sfh, &nit, sizeof(nit)));
 }
 
-static int flagsave_evt(STFLAGH sfh, const SFENTRY *tbl) {
+/* The S98 timer belongs to the open log and has no saved event ID. */
+static UINT guest_events(NEVENTID* dest, const NEVENTID* events, UINT count)
+{
+	UINT written = 0;
+	for(UINT i = 0; i < count; i++) {
+		if(events[i] != NEVENT_S98TIMER) {
+			dest[written++] = events[i];
+		}
+	}
+	return written;
+}
 
-  NEVTSAVE nevt;
-  int ret;
-  UINT i;
+static int flagsave_evt(STFLAGH sfh, const SFENTRY* tbl)
+{
+	NEVTSAVE nevt;
+	NEVENTID ready[NEVENT_MAXEVENTS];
+	NEVENTID waiting[NEVENT_MAXEVENTS];
+	int ret;
+	UINT i;
 
-  nevt.readyevents = g_nevent.readyevents;
-  nevt.waitevents = g_nevent.waitevents;
+	nevt.readyevents = guest_events(ready, g_nevent.level, g_nevent.readyevents);
+	nevt.waitevents = guest_events(waiting, g_nevent.waitevent, g_nevent.waitevents);
 
-  ret = statflag_write(sfh, &nevt, sizeof(nevt));
-  for (i = 0; i < nevt.readyevents; i++) {
-    ret |= nevent_write(sfh, g_nevent.level[i]);
-  }
-  for (i = 0; i < nevt.waitevents; i++) {
-    ret |= nevent_write(sfh, g_nevent.waitevent[i]);
-  }
-  (void)tbl;
-  return (ret);
+	ret = statflag_write(sfh, &nevt, sizeof(nevt));
+	for(i = 0; i < nevt.readyevents; i++) {
+		ret |= nevent_write(sfh, ready[i]);
+	}
+	for(i = 0; i < nevt.waitevents; i++) {
+		ret |= nevent_write(sfh, waiting[i]);
+	}
+	(void)tbl;
+	return (ret);
 }
 
 static int nevent_read(STFLAGH sfh, NEVENTID *tbl, UINT *pos) {
@@ -1246,7 +1273,10 @@ static int flagload_fdd(STFLAGH sfh, const SFENTRY *tbl) {
 
   ret = STATFLAG_SUCCESS;
   for (i = 0; i < 4; i++) {
-    ret |= statflag_read(sfh, &sp, sizeof(sp));
+    if (statflag_readpath(sfh, &sp) != STATFLAG_SUCCESS) {
+      return STATFLAG_FAILURE;
+    }
+    fdd_eject(i);
     if (sp.path[0]) {
       fdd_set(i, sp.path, sp.ftype, sp.readonly);
     }
@@ -1317,25 +1347,24 @@ static int flagcheck_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
 
   sxsi_allflash();
   ret = statflag_read(sfh, &sds, sizeof(sds));
+  if (ret != STATFLAG_SUCCESS) {
+    return ret;
+  }
   for (i = 0; i < NELEMENTS(sds.ide); i++) {
     if (sds.ide[i] != SXSIDEV_NC) {
-      if (sds.ide[i] != SXSIDEV_CDROM) {
-        OEMSNPRINTF(buf, sizeof(buf), str_sasix, i + 1);
-        ret |= statflag_checkpath(sfh, buf);
-      } else {
-        OEMSNPRINTF(buf, sizeof(buf), str_sasix, i + 1);
-        statflag_checkpath(sfh, buf); // CDの時、フラグには影響させない
+      OEMSNPRINTF(buf, sizeof(buf), str_sasix, i + 1);
+      int check = statflag_checkpath(sfh, buf);
+      if (sds.ide[i] != SXSIDEV_CDROM || check == STATFLAG_FAILURE) {
+        ret |= check;
       }
     }
   }
   for (i = 0; i < NELEMENTS(sds.scsi); i++) {
     if (sds.scsi[i] != SXSIDEV_NC) {
-      if (sds.scsi[i] != SXSIDEV_CDROM) {
-        OEMSNPRINTF(buf, sizeof(buf), str_scsix, i);
-        ret |= statflag_checkpath(sfh, buf);
-      } else {
-        OEMSNPRINTF(buf, sizeof(buf), str_scsix, i);
-        statflag_checkpath(sfh, buf); // CDの時、フラグには影響させない
+      OEMSNPRINTF(buf, sizeof(buf), str_scsix, i);
+      int check = statflag_checkpath(sfh, buf);
+      if (sds.scsi[i] != SXSIDEV_CDROM || check == STATFLAG_FAILURE) {
+        ret |= check;
       }
     }
   }
@@ -1359,7 +1388,9 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
     drv = (REG8)i;
     sxsi_setdevtype(drv, sds.ide[i]);
     if (sds.ide[i] != SXSIDEV_NC) {
-      ret |= statflag_read(sfh, &sp, sizeof(sp));
+      if (statflag_readpath(sfh, &sp) != STATFLAG_SUCCESS) {
+        return STATFLAG_FAILURE;
+      }
       sxsi_devopen(drv, sp.path);
     }
   }
@@ -1367,7 +1398,9 @@ static int flagload_sxsi(STFLAGH sfh, const SFENTRY *tbl) {
     drv = (REG8)(i + 0x20);
     sxsi_setdevtype(drv, sds.scsi[i]);
     if (sds.scsi[i] != SXSIDEV_NC) {
-      ret |= statflag_read(sfh, &sp, sizeof(sp));
+      if (statflag_readpath(sfh, &sp) != STATFLAG_SUCCESS) {
+        return STATFLAG_FAILURE;
+      }
       sxsi_devopen(drv, sp.path);
     }
   }
@@ -1674,6 +1707,9 @@ int statsave_check(const OEMCHAR *filename, OEMCHAR *buf, int size) {
   ret = STATFLAG_SUCCESS;
   while ((!done) && (ret != STATFLAG_FAILURE)) {
     ret |= statflag_readsection(sffh);
+    if (ret == STATFLAG_FAILURE) {
+      break;
+    }
     tbl = np2tbl;
     tblterm = tbl + NELEMENTS(np2tbl);
     while (tbl < tblterm) {
@@ -1807,6 +1843,9 @@ int statsave_load(const OEMCHAR *filename) {
   done = FALSE;
   while ((!done) && (ret != STATFLAG_FAILURE)) {
     ret |= statflag_readsection(sffh);
+    if (ret == STATFLAG_FAILURE) {
+      break;
+    }
     tbl = np2tbl + 1;
     tblterm = np2tbl + NELEMENTS(np2tbl);
     while (tbl < tblterm) {
@@ -1820,7 +1859,11 @@ int statsave_load(const OEMCHAR *filename) {
       switch (tbl->type & STATFLAG_MASK) {
       case STATFLAG_BIN:
         ret |= flagload_common(&sffh->sfh, tbl);
-        break;
+		  /* The restored CPU clock can be far ahead of the reset clock. */
+		  if(tbl->arg1 == &CPU_STATSAVE) {
+			  sound_changeclock();
+		  }
+		  break;
 
       case STATFLAG_TERM:
         done = TRUE;

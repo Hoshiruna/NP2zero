@@ -118,8 +118,7 @@ const OEMCHAR	*p;
 /**
  * Loads font files
  * @param[in] filename The name of the font file
- * @param[in] force If this parameter is TRUE, load file always
- *                  If this parameter is FALSE, load when font is not ready
+ * @param[in] force Allow startup to use fallback fonts if the selected file fails.
  * @return font type
  */
 UINT8 font_load(const OEMCHAR *filename, BOOL force, const OEMCHAR* defaultfontface) {
@@ -131,6 +130,7 @@ const UINT8	*p;
 	OEMCHAR	fname[MAX_PATH];
 	UINT8	type;
 	UINT8	loading;
+	UINT8* previous = NULL;
 
 	if (filename) {
 		file_cpyname(fname, filename, NELEMENTS(fname));
@@ -141,6 +141,13 @@ const UINT8	*p;
 	type = fonttypecheck(fname);
 	if ((!type) && (!force)) {
 		return(0);
+	}
+	if(!force) {
+		previous = (UINT8*)_MALLOC(FONTMEMORYSIZE, "previous font");
+		if(!previous) {
+			return 0;
+		}
+		CopyMemory(previous, fontrom, FONTMEMORYSIZE);
 	}
 
 	// 外字: font[??560-??57f], font[??d60-??d7f] は削らないように…
@@ -188,6 +195,15 @@ const UINT8	*p;
 		case FONTTYPE_X68:
 			loading = fontx68k_read(fname, loading);
 			break;
+	}
+	if(previous) {
+		/* A fallback font must not mask a failed selection in the dialog. */
+		if(loading == 0xff) {
+			CopyMemory(fontrom, previous, FONTMEMORYSIZE);
+			_MFREE(previous);
+			return 0;
+		}
+		_MFREE(previous);
 	}
 	loading = fontpc98_read(file_getcd(pc98fontname), loading);
 	loading = fontpc98_read(file_getcd(pc98fontname_s), loading);

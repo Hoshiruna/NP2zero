@@ -148,8 +148,8 @@ const SDRAWFN	*sdrawfn;
 	_SDRAW		sdraw;
 	UINT8		bit;
 	int			i;
-	int			height;
-	
+	int height = 0;
+
 	if (redraw || redrawpending) {
 		updateallline(0x80808080);
 		redrawpending = 0;
@@ -296,7 +296,12 @@ const SDRAWFN	*sdrawfn;
 	}
 
 sddr_exit2:
+#if defined(NP2_SDL)
+	/* Doubled scanlines do not map one-to-one to output rows. */
+	scrnmng_surfunlock(surf, height == surf->height ? sdraw.dirty : NULL);
+#else
 	scrnmng_surfunlock(surf);
+#endif
 
 sddr_exit1:
 	return(ret);

@@ -269,7 +269,7 @@ SCRNSAVE scrnsave_create(void)
 	PALNUM		col;
 	BMPPAL		curpal;
 	UINT		pos;
-	uint8_t*	dirty[SURFACE_HEIGHT];
+	uint8_t dirty[SURFACE_HEIGHT];
 	int			normaldisp = 0;
 
 	width = dsync.scrnxmax;
@@ -285,7 +285,7 @@ SCRNSAVE scrnsave_create(void)
 
 	normaldisp = (!(np2cfg.LCD_MODE & 1)) && ((gdc.display & 7) < 3) ? 1 : 0;
 
-	memset(dirty, 1, SURFACE_HEIGHT);
+	memset(dirty, 1, sizeof(dirty));
 
 	dat = sd->dat;
 	scrnsize = SURFACE_WIDTH * SURFACE_HEIGHT;

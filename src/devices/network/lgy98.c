@@ -1040,8 +1040,10 @@ void lgy98_reset(const NP2CFG *pConfig){
 	np2net.recieve_packet = np2net_lgy98_default_recieve_packet;
 
 	if(np2cfg.lgy98io) base = np2cfg.lgy98io;
-	if(np2cfg.lgy98irq) irq = np2cfg.lgy98irq;
-	
+	if(np2cfg.lgy98irq && np2cfg.lgy98irq < _countof(lgy98_IRQ2IDX)) {
+		irq = np2cfg.lgy98irq;
+	}
+
 	lgy98cfg.baseaddr = base;
 	lgy98cfg.irq = irq;
 

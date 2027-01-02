@@ -248,7 +248,8 @@ typedef struct VF_CalcSample_t_ {
 	uint8_t u8Weight;
 } VF_CalcSample_t;
 
-typedef enum {
+enum
+{
 	VFE_TYPE_THRU = 0,
 	VFE_TYPE_NP,
 	VFE_TYPE_DDOWN,
@@ -259,11 +260,12 @@ typedef enum {
 	VFE_TYPE_RGBSMOOTH,
 
 	VFE_TYPE_END
-} VFE_Type_t;
+};
 
 typedef struct VFE_Base_t_ {
-	BOOL       bEnable;
-	VFE_Type_t tType;
+	/* Preserve unsupported values when older configurations are saved. */
+	uint32_t bEnable;
+	uint32_t u32Type;
 } VFE_Base_t;
 
 typedef struct VFE_NP_t_ {
@@ -277,7 +279,7 @@ typedef struct VFE_DDown_t_ {
 
 typedef struct VFE_Grey_t_ {
 	VFE_Base_t tBase;
-	uint32_t u32Bit;  // depth bit (default 8) : 0 <= D <= 8
+	uint32_t u32Bit; // 1..8 bits; zero selects the default 8
 	uint32_t u32H;    // H of white (default 360) : 0 <= H <= 360
 	uint32_t u32S;    // S of white (default 100) : 0 <= S <= 255
 	uint32_t u32V;    // V of white (default 100) : 0 <= V <= 255
@@ -293,25 +295,14 @@ typedef struct VFE_RotateH_t_ {
 	uint32_t u32RotateH;  // 0 <= H <= 360 (default 0)
 } VFE_RotateH_t;
 
-typedef struct VFE_HSVSmooth_t_ {
+typedef struct VFE_Smooth_t_
+{
 	VFE_Base_t tBase;
-	uint32_t u32Radius;  // radius of range R/10dot units (default 5) : 5 <= R <= 25
-	uint32_t u32Sample;  // samples in range N*N (default 1) : 1 <= N <= 5
-	uint32_t u32HDiff;   // 0 <= dH (default 0) <= 180
-	uint32_t u32SDiff;   // 0 <= dS (default 0) <= 128
-	uint32_t u32VDiff;   // 0 <= dV (default 0) <= 128
-	uint32_t u32WType;   // weight type (default 0) 0:none 1:linear 2:sign
-} VFE_HSVSmooth_t;
-
-typedef struct VFE_RGBSmooth_t_ {
-	VFE_Base_t tBase;
-	uint32_t u32Radius;  // radius of range R/10dot units (default 5) : 5 <= R <= 25
-	uint32_t u32Sample;  // samples in range N*N (default 1) : 1 <= N <= 5
-	uint32_t u32RDiff;   // 0 <= dR (default 0) <= 128
-	uint32_t u32GDiff;   // 0 <= dG (default 0) <= 128
-	uint32_t u32BDiff;   // 0 <= dB (default 0) <= 128
-	uint32_t u32WType;   // weight type (default 0) 0:none 1:linear 2:sign
-} VFE_RGBSmooth_t;
+	uint32_t u32Radius; // tenths of a pixel, 5..25
+	uint32_t u32Sample; // width of the square sample grid, 1..5
+	uint32_t u32Diff[3]; // H/S/V or R/G/B thresholds
+	uint32_t u32WType; // 0: uniform, 1: linear, 2: cosine
+} VFE_Smooth_t;
 
 typedef struct VFE_MaxParam_t_ {
 	VFE_Base_t tBase;
@@ -325,8 +316,7 @@ typedef union VFE_t_ {
 	VFE_Grey_t      tGrey;
 	VFE_Gamma_t     tGamma;
 	VFE_RotateH_t   tRotateH;
-	VFE_HSVSmooth_t tHSVSmooth;
-	VFE_RGBSmooth_t tRGBSmooth;
+	VFE_Smooth_t tSmooth;
 
 	VFE_MaxParam_t  tMaxParam;
 } VFE_t;
@@ -339,6 +329,7 @@ typedef struct {
 
 typedef struct VF_Mng_t_ {
 	BOOL             bEnable;
+	BOOL bNeedsRedraw;
 	uint8_t          u8ProfileCount;
 	VF_Profile_t     atProfile[VF_PROFILE_COUNT];
 	uint8_t          u8ProfileNo;
@@ -366,7 +357,7 @@ typedef struct VF_Mng_t_ {
 	uint8_t          u8MaxSample;
 	VF_CalcSample_t* ptCalcSample;
 
-	/* cache to avoid rebuilding au32WorkFF / ptCalcSample every frame */
+	/* Shared sampling grid for both color spaces. */
 	uint8_t          u8CachedRadius;
 	uint8_t          u8CachedSample;
 	uint8_t          u8CachedWType;
@@ -376,7 +367,9 @@ typedef struct VF_Mng_t_ {
 h_VideoFilterMng VideoFilter_Init(const uint16_t u16MaxWidth, const uint16_t u16MaxHeight, const uint8_t u8MaxRadius, const uint8_t u8MaxSample) {
 	VF_Mng_t* ptMng = NULL;
 
-	if(!u16MaxWidth || u16MaxWidth < 640 || !u16MaxHeight || u16MaxWidth < 480 || !u8MaxRadius || u8MaxRadius < 5 || !u8MaxSample) {
+	if(u16MaxWidth < 640 || u16MaxWidth > SURFACE_WIDTH ||
+		u16MaxHeight < 480 || u16MaxHeight > SURFACE_HEIGHT ||
+		u8MaxRadius < 5 || !u8MaxSample) {
 		return NULL;
 	}
 
@@ -389,11 +382,9 @@ h_VideoFilterMng VideoFilter_Init(const uint16_t u16MaxWidth, const uint16_t u16
 
 	ptMng->u16MaxWidth  = u16MaxWidth;
 	ptMng->u16MaxHeight = u16MaxHeight;
-	ptMng->u16Width     = 640;
-	ptMng->u16Height    = 480;
-	ptMng->u8MaxRadius  = u8MaxRadius;
-	ptMng->u8WorkSize   = u8MaxRadius * 2;
-	ptMng->u8MaxSample  = u8MaxSample;
+	ptMng->u8MaxRadius = MIN(u8MaxRadius, 25);
+	ptMng->u8WorkSize = ptMng->u8MaxRadius * 2;
+	ptMng->u8MaxSample = MIN(u8MaxSample, 5);
 
 	ptMng->ptBuffer = (VF_Dot_t*)malloc(ptMng->u16MaxWidth * ptMng->u16MaxHeight * 2 * sizeof(VF_Dot_t));
 	if(!ptMng->ptBuffer) {
@@ -410,13 +401,13 @@ h_VideoFilterMng VideoFilter_Init(const uint16_t u16MaxWidth, const uint16_t u16
 		VideoFilter_Deinit(ptMng);
 		return NULL;
 	}
-	ptMng->ptCalcSample = (VF_CalcSample_t*)malloc(u8MaxSample * u8MaxSample * sizeof(VF_CalcSample_t));
+	ptMng->ptCalcSample = (VF_CalcSample_t*)malloc(ptMng->u8MaxSample * ptMng->u8MaxSample * sizeof(VF_CalcSample_t));
 	if(!ptMng->ptCalcSample) {
 		VideoFilter_Deinit(ptMng);
 		return NULL;
 	}
 
-	VideoFilter_SetSize(ptMng, 640, 480);
+	VideoFilter_SetSize(ptMng, u16MaxWidth, u16MaxHeight);
 
 	return ptMng;
 }
@@ -455,17 +446,18 @@ void VideoFilterMng_LoadSetting(
 	if(!hMng || !u8ProfileCount) {
 		return;
 	}
-	if(u8ProfileNo >= u8ProfileCount) {
+	ptMng->u8ProfileCount = MIN(u8ProfileCount, VF_PROFILE_COUNT);
+	if(u8ProfileNo >= ptMng->u8ProfileCount) {
 		u8UseProfileNo = 0;
 	}
 
-	ptMng->bEnable = bEnable;
-	ptMng->u8ProfileCount = u8ProfileCount;
+	ptMng->bEnable = bEnable ? TRUE : FALSE;
 	ptMng->u8SetProfileNo = u8UseProfileNo;
 	ptMng->u8WorkSize = 0;
 	ptMng->bWorkHSV = FALSE;
 
-	VideoFilter_SetSize(hMng, 640, 480);
+	ptMng->bCalcSampleValid = FALSE;
+	VideoFilter_SetSize(hMng, ptMng->u16MaxWidth, ptMng->u16MaxHeight);
 }
 
 void VideoFilter_LoadProfile(h_VideoFilterMng hMng, const uint8_t u8ProfileNo, const uint8_t u8FilterCount, const uint8_t u8OutputNo) {
@@ -478,7 +470,8 @@ void VideoFilter_LoadProfile(h_VideoFilterMng hMng, const uint8_t u8ProfileNo, c
 		return;
 	}
 
-	ptMng->atProfile[u8ProfileNo].u8FilterCount = u8FilterCount;
+	ptMng->bNeedsRedraw = TRUE;
+	ptMng->atProfile[u8ProfileNo].u8FilterCount = MIN(u8FilterCount, VF_FILTER_COUNT);
 	if(u8OutputNo < ptMng->atProfile[u8ProfileNo].u8FilterCount) {
 		ptMng->atProfile[u8ProfileNo].u8OutputNo = u8OutputNo;
 	} else {
@@ -489,7 +482,7 @@ void VideoFilter_LoadProfile(h_VideoFilterMng hMng, const uint8_t u8ProfileNo, c
 void VideoFilter_LoadFilter(h_VideoFilterMng hMng, const uint8_t u8ProfileNo, const uint8_t u8FilterNo, const uint32_t au32Param[2 + VF_PARAM_COUNT]) {
 	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
 
-	if(!hMng) {
+	if(!hMng || !au32Param) {
 		return;
 	}
 	if(u8ProfileNo >= ptMng->u8ProfileCount) {
@@ -497,10 +490,11 @@ void VideoFilter_LoadFilter(h_VideoFilterMng hMng, const uint8_t u8ProfileNo, co
 	}
 
 	if(u8FilterNo < ptMng->atProfile[u8ProfileNo].u8FilterCount) {
-		ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tBase.bEnable = au32Param[0];
-		ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tBase.tType = au32Param[1];
-		memcpy(ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tMaxParam.au32Param, &au32Param[2], VF_PARAM_COUNT * sizeof(uint32_t));
-		ptMng->bCalcSampleValid = FALSE;
+		VFE_t* filter = &ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo];
+		filter->tBase.bEnable = au32Param[0];
+		filter->tBase.u32Type = au32Param[1];
+		memcpy(filter->tMaxParam.au32Param, &au32Param[2], sizeof(filter->tMaxParam.au32Param));
+		ptMng->bNeedsRedraw = TRUE;
 	}
 }
 
@@ -518,7 +512,7 @@ void VideoFilterMng_SaveSetting(
 
 	*pbEnable = ptMng->bEnable;
 	*pu8ProfileCount = ptMng->u8ProfileCount;
-	*pu8ProfileNo = ptMng->u8ProfileNo;
+	*pu8ProfileNo = ptMng->u8SetProfileNo;
 }
 
 void VideoFilter_SaveProfile(h_VideoFilterMng hMng, uint8_t* pu8FilterCount, uint8_t* pu8OutputNo, const uint8_t u8ProfileNo) {
@@ -538,18 +532,18 @@ void VideoFilter_SaveProfile(h_VideoFilterMng hMng, uint8_t* pu8FilterCount, uin
 void VideoFilter_SaveFilter(h_VideoFilterMng hMng, uint32_t au32Param[2 + VF_PARAM_COUNT], const uint8_t u8ProfileNo, const uint8_t u8FilterNo) {
 	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
 
-	if(!hMng || au32Param) {
+	if(!hMng || !au32Param) {
 		return;
 	}
 	if(u8ProfileNo >= ptMng->u8ProfileCount) {
 		return;
 	}
-	if(ptMng->atProfile[u8ProfileNo].u8FilterCount) {
+	if(u8FilterNo >= ptMng->atProfile[u8ProfileNo].u8FilterCount) {
 		return;
 	}
 
 	au32Param[0] = ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tBase.bEnable;
-	au32Param[1] = ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tBase.tType;
+	au32Param[1] = ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tBase.u32Type;
 	memcpy(&au32Param[2], ptMng->atProfile[u8ProfileNo].atFilters[u8FilterNo].tMaxParam.au32Param, VF_PARAM_COUNT * sizeof(uint32_t));
 }
 
@@ -570,7 +564,10 @@ void VideoFilter_SetEnable(h_VideoFilterMng hMng, const BOOL bEnable) {
 		return;
 	}
 
-	ptMng->bEnable = bEnable ? TRUE : FALSE;
+	if(ptMng->bEnable != (bEnable ? TRUE : FALSE)) {
+		ptMng->bEnable = bEnable ? TRUE : FALSE;
+		ptMng->bNeedsRedraw = TRUE;
+	}
 }
 
 BOOL VideoFilter_GetProfileNo(h_VideoFilterMng hMng) {
@@ -602,14 +599,16 @@ void VideoFilter_SetSize(h_VideoFilterMng hMng, const uint16_t u16Width, const u
 	if(!hMng) {
 		return;
 	}
-	if(u16Width > ptMng->u16MaxWidth || u16Height > ptMng->u16MaxHeight) {
+	if(!u16Width || !u16Height || u16Width > ptMng->u16MaxWidth || u16Height > ptMng->u16MaxHeight) {
 		return;
 	}
 
 	ptMng->u16Width  = u16Width;
 	ptMng->u16Height = u16Height;
 
-	memset(ptMng->ptBuffer, 0, ptMng->u16MaxWidth * ptMng->u16MaxHeight * sizeof(VF_Dot_t));
+	ptMng->bBufferMain = FALSE;
+	ptMng->bNeedsRedraw = TRUE;
+	memset(ptMng->ptBuffer, 0, ptMng->u16MaxWidth * ptMng->u16MaxHeight * 2 * sizeof(VF_Dot_t));
 	memset(ptMng->pu8Dirty, 1, ptMng->u16MaxHeight);
 }
 
@@ -681,6 +680,7 @@ void VideoFilter_SetSrcHSV(h_VideoFilterMng hMng, const uint16_t u16X, const uin
 
 static void VideoFilter_SetPalette(BOOL bPalletEx) {
 	uint16_t u16Color;
+	uint16_t colorCount = NP2PALS_GRPH;
 	uint32_t u32Pallet;
 
 	memset(m_atPalette, 0, sizeof(VF_Palette_t) * 256);
@@ -688,6 +688,7 @@ static void VideoFilter_SetPalette(BOOL bPalletEx) {
 #if defined(SUPPORT_PC9821)
 	if(bPalletEx) {
 		u32Pallet = NP2PAL_GRPHEX;
+		colorCount = 256;
 	} else {
 		u32Pallet = NP2PAL_GRPH;
 	}
@@ -695,7 +696,7 @@ static void VideoFilter_SetPalette(BOOL bPalletEx) {
 	u32Pallet = NP2PAL_GRPH;
 #endif
 
-	for(u16Color = 0; u16Color < 256; u16Color++) {
+	for(u16Color = 0; u16Color < colorCount; u16Color++) {
 		m_atPalette[u16Color].u32RGB = np2_pal32[u16Color + u32Pallet].d;
 		RGBtoHSV_d(
 			&m_atPalette[u16Color].tHSV.u16H,
@@ -715,7 +716,8 @@ void VideoFilter_Import98(h_VideoFilterMng hMng, uint8_t* pu8VRAM, uint8_t* pu8D
 		return;
 	}
 
-//	VideoFilter_SetSize(hMng, SURFACE_WIDTH, SURFACE_HEIGHT);
+	/* Keep the previous frame's clean lines in the same destination buffer. */
+	ptMng->bBufferMain = FALSE;
 	ptMng->pu8VRAM = pu8VRAM;
 
 #if defined(SUPPORT_PC9821)
@@ -749,7 +751,7 @@ static void VideoFilter_Thru98(h_VideoFilterMng hMng) {
 	for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
 		if(ptMng->pu8Dirty[u16Y]) {
 			ptYSrc = &ptSrc[u16Y * ptMng->u16Width];
-			pu8YVRAMSrc = &ptMng->pu8VRAM[u16Y * ptMng->u16Width];
+			pu8YVRAMSrc = &ptMng->pu8VRAM[u16Y * SURFACE_WIDTH];
 			for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
 				ptYSrc->tRGB.u8R = m_atPalette[*pu8YVRAMSrc].tRGB.u8R;
 				ptYSrc->tRGB.u8G = m_atPalette[*pu8YVRAMSrc].tRGB.u8G;
@@ -836,7 +838,7 @@ void VideoFilter_NP(h_VideoFilterMng hMng) {
 	if(ptMng->pu8VRAM) {
 		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
 			if(ptMng->pu8Dirty[u16Y]) {
-				pu8YVRAMSrc = &ptMng->pu8VRAM[ptMng->u16Width * u16Y];
+				pu8YVRAMSrc = &ptMng->pu8VRAM[SURFACE_WIDTH * u16Y];
 				ptYDest     = &ptDest[ptMng->u16Width * u16Y];
 				for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
 					ptYDest->u32RGB = ~(m_atPalette[*pu8YVRAMSrc].u32RGB) & 0x00FFFFFF;
@@ -860,7 +862,8 @@ void VideoFilter_NP(h_VideoFilterMng hMng) {
 	}
 }
 
-void VideoFilter_DDown(h_VideoFilterMng hMng, const uint8_t u8DDown) {
+void VideoFilter_DDown(h_VideoFilterMng hMng, const uint32_t depth)
+{
 	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
 	uint16_t u16X, u16Y;
 	VF_Dot_t* ptSrc;
@@ -868,15 +871,11 @@ void VideoFilter_DDown(h_VideoFilterMng hMng, const uint8_t u8DDown) {
 	uint8_t*  pu8YVRAMSrc;
 	VF_Dot_t* ptYSrc;
 	VF_Dot_t* ptYDest;
-	uint8_t u8UseDDown = u8DDown;
+	const uint8_t u8DDown = (uint8_t)MIN(depth, 7);
 	uint8_t u8Div;
 
 	if(!hMng) {
 		return;
-	}
-
-	if(u8DDown > 8) {
-		u8UseDDown = 7;
 	}
 
 	u8Div = (1 << (8 - u8DDown)) - 1;
@@ -886,7 +885,7 @@ void VideoFilter_DDown(h_VideoFilterMng hMng, const uint8_t u8DDown) {
 	if(ptMng->pu8VRAM) {
 		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
 			if(ptMng->pu8Dirty[u16Y]) {
-				pu8YVRAMSrc = &ptMng->pu8VRAM[ptMng->u16Width * u16Y];
+				pu8YVRAMSrc = &ptMng->pu8VRAM[SURFACE_WIDTH * u16Y];
 				ptYDest     = &ptDest[ptMng->u16Width * u16Y];
 				for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
 					ptYDest->tRGB.u8R = (m_atPalette[*pu8YVRAMSrc].tRGB.u8R >> u8DDown) * 255 / u8Div;
@@ -914,71 +913,26 @@ void VideoFilter_DDown(h_VideoFilterMng hMng, const uint8_t u8DDown) {
 	}
 }
 
-void VideoFilter_Grey(h_VideoFilterMng hMng, const uint8_t u8Bit, const uint16_t u16H, const uint8_t u8S, const uint8_t u8V) {
-	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
-	uint16_t u16X, u16Y;
-	VF_Dot_t* ptSrc;
-	VF_Dot_t* ptDest;
-	uint8_t*  pu8YVRAMSrc;
-	VF_Dot_t* ptYSrc;
-	VF_Dot_t* ptYDest;
-	uint8_t u8R, u8G, u8B;
-	uint16_t u16UseH = u16H % 360;
-	uint8_t u8UseBit = u8Bit;
+static void VideoFilter_Grey(VF_Mng_t* ptMng, const VFE_Grey_t* grey)
+{
+	const unsigned bits = grey->u32Bit && grey->u32Bit <= 8 ? grey->u32Bit : 8;
+	const unsigned maxLevel = (1U << bits) - 1;
+	const unsigned pixels = ptMng->u16Width * ptMng->u16Height;
+	const VF_Dot_t* src = &ptMng->ptBuffer[ptMng->bBufferMain * pixels];
+	VF_Dot_t* dest = &ptMng->ptBuffer[!ptMng->bBufferMain * pixels];
+	uint8_t red, green, blue;
+	uint16_t x, y;
 
-	if(!hMng) {
-		return;
-	}
-
-	if(u8Bit > 8) {
-		u8UseBit = 8;
-	}
-
-	ptDest = &ptMng->ptBuffer[!ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-
-	if(ptMng->pu8VRAM) {
-		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
-			if(ptMng->pu8Dirty[u16Y]) {
-				pu8YVRAMSrc = &ptMng->pu8VRAM[ptMng->u16Width * u16Y];
-				ptYDest     = &ptDest[ptMng->u16Width * u16Y];
-				for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
-					ptYDest->u32RGB =
-						((uint16_t)m_atPalette[*pu8YVRAMSrc].tRGB.u8R +
-						m_atPalette[*pu8YVRAMSrc].tRGB.u8G +
-						m_atPalette[*pu8YVRAMSrc].tRGB.u8B) / 3;
-					pu8YVRAMSrc++;
-					ptYDest++;
-				}
-			}
+	HSVtoRGB_d(&red, &green, &blue, (uint16_t)(grey->u32H % 360), (uint8_t)MIN(grey->u32S, 255), (uint8_t)MIN(grey->u32V, 255));
+	for(y = 0; y < ptMng->u16Height; y++) {
+		const unsigned row = y * ptMng->u16Width;
+		if(ptMng->pu8VRAM && !ptMng->pu8Dirty[y]) {
+			continue;
 		}
-	} else {
-		ptSrc  = &ptMng->ptBuffer[ ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-
-		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
-			ptYSrc  = &ptSrc[ptMng->u16Width * u16Y];
-			ptYDest = &ptDest[ptMng->u16Width * u16Y];
-			for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
-				ptYDest->u32RGB = ((uint16_t)ptYDest->tRGB.u8R + ptYDest->tRGB.u8G + ptYDest->tRGB.u8B) / 3;
-				ptYSrc++;
-				ptYDest++;
-			}
-		}
-	}
-
-	ptMng->bBufferMain ^= 1;
-	ptSrc  = &ptMng->ptBuffer[ ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-	ptDest = &ptMng->ptBuffer[!ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-
-	HSVtoRGB_d(&u8R, &u8G, &u8B, u16UseH, u8S, u8V);
-	for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
-		ptYSrc  = &ptSrc[ptMng->u16Width * u16Y];
-		ptYDest = &ptDest[ptMng->u16Width * u16Y];
-		for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
-			ptYDest->tRGB.u8R = (ptYSrc->u32RGB * u8R) / 255;
-			ptYDest->tRGB.u8G = (ptYSrc->u32RGB * u8G) / 255;
-			ptYDest->tRGB.u8B = (ptYSrc->u32RGB * u8B) / 255;
-			ptYSrc++;
-			ptYDest++;
+		for(x = 0; x < ptMng->u16Width; x++) {
+			const uint32_t rgb = ptMng->pu8VRAM ? m_atPalette[ptMng->pu8VRAM[y * SURFACE_WIDTH + x]].u32RGB : src[row + x].u32RGB;
+			const unsigned level = ((GETR(rgb) + GETG(rgb) + GETB(rgb)) / 3) >> (8 - bits);
+			dest[row + x].u32RGB = SETRGB(level * red / maxLevel, level * green / maxLevel, level * blue / maxLevel);
 		}
 	}
 }
@@ -1012,7 +966,7 @@ void VideoFilter_Gamma(h_VideoFilterMng hMng, const uint8_t u8Gamma) {
 	if(ptMng->pu8VRAM) {
 		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
 			if(ptMng->pu8Dirty[u16Y]) {
-				pu8YVRAMSrc = &ptMng->pu8VRAM[ptMng->u16Width * u16Y];
+				pu8YVRAMSrc = &ptMng->pu8VRAM[SURFACE_WIDTH * u16Y];
 				ptYDest     = &ptDest[ptMng->u16Width * u16Y];
 				for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
 					ptYDest->u32RGB = HSVtoRGB(SETHSV(
@@ -1062,7 +1016,7 @@ void VideoFilter_RotateH(h_VideoFilterMng hMng, const uint16_t u16RotateH) {
 	if(ptMng->pu8VRAM) {
 		for(u16Y = 0; u16Y < ptMng->u16Height; u16Y++) {
 			if(ptMng->pu8Dirty[u16Y]) {
-				pu8YVRAMSrc = &ptMng->pu8VRAM[ptMng->u16Width * u16Y];
+				pu8YVRAMSrc = &ptMng->pu8VRAM[SURFACE_WIDTH * u16Y];
 				ptYDest     = &ptDest[ptMng->u16Width * u16Y];
 				for(u16X = 0; u16X < ptMng->u16Width; u16X++) {
 					ptYDest->u32RGB = HSVtoRGB(SETHSV(
@@ -1113,7 +1067,7 @@ static void FetchWork(h_VideoFilterMng hMng) {
 			for(ptMng->u16WorkX = 0; ptMng->u16WorkX < ptMng->u8WorkSize; ptMng->u16WorkX++) {
 				if(i16SelectX >= 0 && i16SelectX < ptMng->u16Width) {
 					if(ptMng->pu8VRAM) {
-						pu8YVRAMSrc = &ptMng->pu8VRAM[i16SelectY * ptMng->u16Width + i16SelectX];
+						pu8YVRAMSrc = &ptMng->pu8VRAM[i16SelectY * SURFACE_WIDTH + i16SelectX];
 						if(ptMng->bWorkHSV) {
 							ptWorkPos->u32HSV = m_atPalette[*pu8YVRAMSrc].u32HSV;
 						} else {
@@ -1179,7 +1133,7 @@ static void WorkRight(h_VideoFilterMng hMng) {
 		if(i16SelectX < ptMng->u16Width) {
 			if(i16SelectY >= 0 && i16SelectY < ptMng->u16Height) {
 				if(ptMng->pu8VRAM) {
-					pu8YVRAMSrc = &ptMng->pu8VRAM[i16SelectY * ptMng->u16Width + i16SelectX];
+					pu8YVRAMSrc = &ptMng->pu8VRAM[i16SelectY * SURFACE_WIDTH + i16SelectX];
 					if(ptMng->bWorkHSV) {
 						ptWorkPos->u32HSV = m_atPalette[*pu8YVRAMSrc].u32HSV;
 					} else {
@@ -1210,452 +1164,229 @@ static void WorkRight(h_VideoFilterMng hMng) {
 	}
 }
 
-void VideoFilter_HSVSmooth(h_VideoFilterMng hMng, const uint8_t u8Radius, const uint8_t u8Sample, const uint8_t u8HDiff, const uint8_t u8SDiff, const uint8_t u8VDiff, const uint8_t u8WType) {
-	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
-	VF_Dot_t* ptDest;
-	VF_Dot_t* ptYDest;
-	VF_WorkDot_t* ptC;
-	VF_WorkDot_t* ptD;
-	uint8_t u8UseRadius = u8Radius;
-	uint8_t u8UseSample = u8Sample;
-	uint8_t u8UseHDiff = u8HDiff;
-	uint8_t u8UseSDiff = u8SDiff;
-	uint8_t u8UseVDiff = u8VDiff;
-	uint16_t u16CH;
-	int16_t i16DH, i16DS, i16DV;
-	int32_t i32AllH;
-	uint32_t u32AllS, u32AllV;
-	int16_t i16DY;
-	BOOL bCalc;
-	VF_CalcSample_t* ptCalcSample;
-	uint32_t u32Half;
-	uint32_t u32SampleCount;
-	uint8_t u8SampleX, u8SampleY;
+static void PrepareSamples(VF_Mng_t* ptMng, const VFE_Smooth_t* smooth)
+{
+	const uint8_t radius = (uint8_t)MIN(MAX(smooth->u32Radius, 5), ptMng->u8MaxRadius);
+	const uint8_t samples = (uint8_t)MIN(MAX(smooth->u32Sample, 1), ptMng->u8MaxSample);
+	const uint8_t weightType = smooth->u32WType <= 2 ? (uint8_t)smooth->u32WType : 0;
+	double half, step;
+	int center, x, y;
 
-	if(!hMng) {
+	if(ptMng->bCalcSampleValid && ptMng->u8CachedRadius == radius &&
+		ptMng->u8CachedSample == samples && ptMng->u8CachedWType == weightType) {
 		return;
 	}
 
-	if(u8Radius < 5) {
-		u8UseRadius = 5;
-	} else if(u8Radius > ptMng->u8MaxRadius) {
-		u8UseRadius = ptMng->u8MaxRadius;
-	}
-	ptMng->u8WorkSize = u8UseRadius * 2 / 10;
-	if(u8Sample == 0) {
-		u8UseSample = 1;
-	} else if(u8Sample > ptMng->u8MaxSample) {
-		u8UseSample = ptMng->u8MaxSample;
-	}
-	if(u8HDiff > 180) {
-		u8UseHDiff = 180;
-	}
-	if(u8SDiff > 128) {
-		u8UseSDiff = 128;
-	}
-	if(u8VDiff > 128) {
-		u8UseVDiff = 128;
-	}
+	/* Center an inscribed square on the pixel, including for even sample counts. */
+	half = radius / (10.0 * sqrt(2.0));
+	step = samples > 1 ? half / (samples - 1) : 0.0;
+	center = (int)(half + 0.5);
+	ptMng->u8WorkSize = (uint8_t)(2 * center + 1);
+	for(y = 0; y < samples; y++) {
+		const double dy = (2 * y - (samples - 1)) * step;
+		for(x = 0; x < samples; x++) {
+			VF_CalcSample_t* sample = &ptMng->ptCalcSample[y * samples + x];
+			const double dx = (2 * x - (samples - 1)) * step;
+			const double distance = sqrt(dx * dx + dy * dy) * 10.0 / radius;
+			double weight = 1.0;
 
-	if(!ptMng->bCalcSampleValid
-	   || ptMng->u8CachedRadius != u8Radius
-	   || ptMng->u8CachedSample != u8Sample
-	   || ptMng->u8CachedWType  != u8WType) {
-		switch(u8WType) {
-		case 1:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = (uint8_t)(((90 - u32SampleCount) * 255) / 90);
+			sample->u32X = (uint32_t)(center + dx + 0.5);
+			sample->u32Y = (uint32_t)(center + dy + 0.5);
+			if(weightType == 1) {
+				weight = 1.0 - distance;
+			} else if(weightType == 2) {
+				weight = cos(distance * 1.5707963267948966);
 			}
-			break;
-		case 2:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = (uint8_t)(cos(u32SampleCount * 3.141592 / 180.0) * 255);
-			}
-			break;
-		default:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = 255;
-			}
-			break;
-		}
-
-		u32Half = (uint32_t)((u8Radius * 10) / 1.414);  // x100
-		for(u8SampleY = 0; u8SampleY < u8UseSample; u8SampleY++) {
-			ptCalcSample = &ptMng->ptCalcSample[u8SampleY * u8UseSample];
-			for(u8SampleX = 0; u8SampleX < u8UseSample; u8SampleX++) {
-				/* hoist common subexpressions */
-				int32_t i32SX = (int32_t)((u32Half * 2) * u8SampleX / (u8UseSample - 1));
-				int32_t i32SY = (int32_t)((u32Half * 2) * u8SampleY / (u8UseSample - 1));
-				int32_t i32DX = i32SX - (int32_t)u32Half;
-				int32_t i32DY = i32SY - (int32_t)u32Half;
-				ptCalcSample->u32X = (i32SX + u8UseRadius * 10 - (int32_t)u32Half) / 100;
-				ptCalcSample->u32Y = (i32SY + u8UseRadius * 10 - (int32_t)u32Half) / 100;
-				ptCalcSample->u8Weight = ptMng->au32WorkFF[(uint32_t)sqrt((double)(i32DX * i32DX + i32DY * i32DY)) * 90 / (u8Radius * 10)];
-				ptCalcSample++;
-			}
-		}
-		ptMng->u8CachedRadius   = u8Radius;
-		ptMng->u8CachedSample   = u8Sample;
-		ptMng->u8CachedWType    = u8WType;
-		ptMng->bCalcSampleValid = TRUE;
-	}
-
-	ptDest = &ptMng->ptBuffer[!ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-	ptC = &ptMng->ptWork[(ptMng->u8WorkSize / 2) * ptMng->u8WorkSize + ptMng->u8WorkSize / 2];
-
-	ptMng->bWorkHSV = TRUE;
-	for(ptMng->u16WorkSrcY = 0; ptMng->u16WorkSrcY < ptMng->u16Height; ptMng->u16WorkSrcY++) {
-		bCalc = TRUE;
-		if(ptMng->pu8VRAM) {
-			bCalc = FALSE;
-			for(i16DY = ptMng->u16WorkSrcY - ptMng->u8WorkSize / 2; i16DY < ptMng->u16WorkSrcY + ptMng->u8WorkSize / 2 + 1; i16DY++) {
-				if(0 <= i16DY && i16DY <= ptMng->u16Height) {
-					if(ptMng->pu8Dirty[i16DY]) {
-						bCalc = TRUE;
-						break;
-					}
-				}
-			}
-			if(bCalc) {
-				for(i16DY = ptMng->u16WorkSrcY - ptMng->u8WorkSize / 2; i16DY < ptMng->u16WorkSrcY + ptMng->u8WorkSize / 2 + 1; i16DY++) {
-					if(0 <= i16DY && i16DY <= SURFACE_HEIGHT) {
-						ptMng->pu8DirtyOrg[i16DY] = 1;
-					}
-				}
-			}
-		}
-		if(bCalc) {
-			ptYDest = &ptDest[ptMng->u16WorkSrcY * ptMng->u16Width];
-			ptMng->u16WorkSrcX = 0;
-			FetchWork(hMng);
-			for(; ptMng->u16WorkSrcX < ptMng->u16Width; ptMng->u16WorkSrcX++) {
-				i32AllH = u32AllS = u32AllV = 0;
-				u32SampleCount = 0;
-				for(u8SampleY = 0; u8SampleY < u8UseSample; u8SampleY++) {
-					ptCalcSample = &ptMng->ptCalcSample[u8SampleY * u8UseSample];
-					for(u8SampleX = 0; u8SampleX < u8UseSample; u8SampleX++) {
-						ptD = &ptMng->ptWork[ptCalcSample->u32Y * ptMng->u8WorkSize + ptCalcSample->u32X];
-						if(ptC->u32HSV == ptD->u32HSV) {
-							i32AllH += ptC->tHSV.u16H;
-							u32AllS += ptC->tHSV.u8S;
-							u32AllV += ptC->tHSV.u8V;
-							u32SampleCount++;
-						} else if(ptD->u32HSV != VF_COLOR_OUTOFRANGE) {
-							i16DH = ptD->tHSV.u16H - ptC->tHSV.u16H;
-							if(i16DH > 180) {
-								i16DH -= 360;
-							} else if(i16DH < -180) {
-								i16DH += 360;
-							}
-							if(!ptD->tHSV.u8S) {
-								i16DH = 0;
-							}
-							i16DS = ptD->tHSV.u8S - ptC->tHSV.u8S;
-							i16DV = ptD->tHSV.u8V - ptC->tHSV.u8V;
-							bCalc = TRUE;
-							if(bCalc) {
-								if(ptD->tHSV.u8V && (i16DH < -1 * u8UseHDiff || u8UseHDiff < i16DH)) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								if(ptD->tHSV.u8V && (i16DS < -1 * u8UseSDiff || u8UseSDiff < i16DS)) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								if(i16DV < -1 * u8UseVDiff || u8UseVDiff < i16DV) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								i32AllH += ptC->tHSV.u16H + (i16DH * ptCalcSample->u8Weight) / 255;
-								u32AllS += ptC->tHSV.u8S  + (i16DS * ptCalcSample->u8Weight) / 255;
-								u32AllV += ptC->tHSV.u8V  + (i16DV * ptCalcSample->u8Weight) / 255;
-								u32SampleCount++;
-							}
-						}
-						ptCalcSample++;
-					}
-				}
-				/* normalize hue with O(1) arithmetic instead of a while-loop */
-				if(i32AllH < 0) {
-					int32_t turns = (-i32AllH + 359) / 360;
-					i32AllH += turns * 360;
-				}
-				i32AllH /= u32SampleCount;
-				if(i32AllH >= 360) {
-					i32AllH %= 360;
-				}
-				HSVtoRGB_d(
-					&ptYDest->tRGB.u8R,
-					&ptYDest->tRGB.u8G,
-					&ptYDest->tRGB.u8B,
-					i32AllH,
-					u32AllS / u32SampleCount,
-					u32AllV / u32SampleCount
-				);
-				ptYDest++;
-				WorkRight(hMng);
-			}
+			sample->u8Weight = (uint8_t)(255 * MAX(0.0, weight));
 		}
 	}
+	ptMng->u8CachedRadius = radius;
+	ptMng->u8CachedSample = samples;
+	ptMng->u8CachedWType = weightType;
+	ptMng->bCalcSampleValid = TRUE;
 }
 
-void VideoFilter_RGBSmooth(h_VideoFilterMng hMng, const uint8_t u8Radius, const uint8_t u8Sample, const uint8_t u8RDiff, const uint8_t u8GDiff, const uint8_t u8BDiff, const uint8_t u8WType) {
-	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
-	VF_Dot_t* ptDest;
-	VF_Dot_t* ptYDest;
-	VF_WorkDot_t* ptC;
-	VF_WorkDot_t* ptD;
-	uint8_t u8UseRadius = u8Radius;
-	uint8_t u8UseSample = u8Sample;
-	uint8_t u8UseRDiff = u8RDiff;
-	uint8_t u8UseGDiff = u8GDiff;
-	uint8_t u8UseBDiff = u8BDiff;
-	int16_t i16DR, i16DG, i16DB;
-	uint32_t u32AllR, u32AllG, u32AllB;
-	int16_t i16DY;
-	BOOL bCalc;
-	VF_CalcSample_t* ptCalcSample;
-	uint32_t u32Half;
-	uint32_t u32SampleCount;
-	uint8_t u8SampleX, u8SampleY;
+static BOOL NeedsSmoothing(VF_Mng_t* ptMng, int y)
+{
+	const int reach = ptMng->u8WorkSize / 2;
+	const int end = MIN(y + reach + 1, ptMng->u16Height);
+	int row;
 
-	if(!hMng) {
-		return;
+	if(!ptMng->pu8VRAM) {
+		return TRUE;
 	}
-
-	if(u8Radius < 5) {
-		u8UseRadius = 5;
-	} else if(u8Radius > ptMng->u8MaxRadius) {
-		u8UseRadius = ptMng->u8MaxRadius;
-	}
-	ptMng->u8WorkSize = u8UseRadius * 2 / 10;
-	if(u8Sample == 0) {
-		u8UseSample = 1;
-	} else if(u8Sample > ptMng->u8MaxSample) {
-		u8UseSample = ptMng->u8MaxSample;
-	}
-	if(u8RDiff > 128) {
-		u8UseRDiff = 128;
-	}
-	if(u8GDiff > 128) {
-		u8UseGDiff = 128;
-	}
-	if(u8BDiff > 128) {
-		u8UseBDiff = 128;
-	}
-
-	if(!ptMng->bCalcSampleValid
-	   || ptMng->u8CachedRadius != u8Radius
-	   || ptMng->u8CachedSample != u8Sample
-	   || ptMng->u8CachedWType  != u8WType) {
-		switch(u8WType) {
-		case 1:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = (uint8_t)(((90 - u32SampleCount) * 255) / 90);
-			}
-			break;
-		case 2:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = (uint8_t)(cos(u32SampleCount * 3.141592 / 180.0) * 255);
-			}
-			break;
-		default:
-			for(u32SampleCount = 0; u32SampleCount < 90; u32SampleCount++) {
-				ptMng->au32WorkFF[u32SampleCount] = 255;
-			}
-			break;
+	for(row = MAX(0, y - reach); row < end; row++) {
+		if(ptMng->pu8Dirty[row]) {
+			ptMng->pu8DirtyOrg[y] = 1;
+			return TRUE;
 		}
+	}
+	return FALSE;
+}
 
-		u32Half = (uint32_t)((u8Radius * 10) / 1.414);  // x100
-		for(u8SampleY = 0; u8SampleY < u8UseSample; u8SampleY++) {
-			ptCalcSample = &ptMng->ptCalcSample[u8SampleY * u8UseSample];
-			for(u8SampleX = 0; u8SampleX < u8UseSample; u8SampleX++) {
-				int32_t i32SX = (int32_t)((u32Half * 2) * u8SampleX / (u8UseSample - 1));
-				int32_t i32SY = (int32_t)((u32Half * 2) * u8SampleY / (u8UseSample - 1));
-				int32_t i32DX = i32SX - (int32_t)u32Half;
-				int32_t i32DY = i32SY - (int32_t)u32Half;
-				ptCalcSample->u32X = (i32SX + u8UseRadius * 10 - (int32_t)u32Half) / 100;
-				ptCalcSample->u32Y = (i32SY + u8UseRadius * 10 - (int32_t)u32Half) / 100;
-				ptCalcSample->u8Weight = ptMng->au32WorkFF[(uint32_t)sqrt((double)(i32DX * i32DX + i32DY * i32DY)) * 90 / (u8Radius * 10)];
-				ptCalcSample++;
+static uint32_t SmoothPixel(const VF_Mng_t* ptMng, const int limits[3], uint32_t original)
+{
+	const int size = ptMng->u8WorkSize;
+	const VF_WorkDot_t* center = &ptMng->ptWork[size * size / 2];
+	const int samples = ptMng->u8CachedSample * ptMng->u8CachedSample;
+	int first = 0, second = 0, third = 0, count = 0;
+	int i;
+
+	for(i = 0; i < samples; i++) {
+		const VF_CalcSample_t* sample = &ptMng->ptCalcSample[i];
+		const VF_WorkDot_t* pixel = &ptMng->ptWork[sample->u32Y * size + sample->u32X];
+		int d1, d2, d3;
+
+		if(pixel->u32RGB == VF_COLOR_OUTOFRANGE) {
+			continue;
+		}
+		if(ptMng->bWorkHSV) {
+			d1 = pixel->tHSV.u8S ? (int)pixel->tHSV.u16H - center->tHSV.u16H : 0;
+			if(d1 > 180) {
+				d1 -= 360;
+			} else if(d1 < -180) {
+				d1 += 360;
+			}
+			d2 = pixel->tHSV.u8S - center->tHSV.u8S;
+			d3 = pixel->tHSV.u8V - center->tHSV.u8V;
+			if((pixel->tHSV.u8V && (abs(d1) > limits[0] || abs(d2) > limits[1])) || abs(d3) > limits[2]) {
+				continue;
+			}
+		} else {
+			d1 = pixel->tRGB.u8R - center->tRGB.u8R;
+			d2 = pixel->tRGB.u8G - center->tRGB.u8G;
+			d3 = pixel->tRGB.u8B - center->tRGB.u8B;
+			if(abs(d1) > limits[0] || abs(d2) > limits[1] || abs(d3) > limits[2]) {
+				continue;
 			}
 		}
-		ptMng->u8CachedRadius   = u8Radius;
-		ptMng->u8CachedSample   = u8Sample;
-		ptMng->u8CachedWType    = u8WType;
-		ptMng->bCalcSampleValid = TRUE;
+		first += d1 * sample->u8Weight / 255;
+		second += d2 * sample->u8Weight / 255;
+		third += d3 * sample->u8Weight / 255;
+		count++;
 	}
 
-	ptDest = &ptMng->ptBuffer[!ptMng->bBufferMain * ptMng->u16Width * ptMng->u16Height];
-	ptC = &ptMng->ptWork[(ptMng->u8WorkSize / 2) * ptMng->u8WorkSize + ptMng->u8WorkSize / 2];
+	/* An even grid can miss the center and have no in-range neighbors. */
+	if(!count || (!first && !second && !third)) {
+		return original;
+	}
+	if(ptMng->bWorkHSV) {
+		const int hue = (center->tHSV.u16H * count + first) / count;
+		const int saturation = (center->tHSV.u8S * count + second) / count;
+		const int value = (center->tHSV.u8V * count + third) / count;
+		return HSVtoRGB(SETHSV((hue + 360) % 360, saturation, value));
+	}
+	return SETRGB((center->tRGB.u8R * count + first) / count,
+		(center->tRGB.u8G * count + second) / count,
+		(center->tRGB.u8B * count + third) / count);
+}
 
-	ptMng->bWorkHSV = FALSE;
-	for(ptMng->u16WorkSrcY = 0; ptMng->u16WorkSrcY < ptMng->u16Height; ptMng->u16WorkSrcY++) {
-		bCalc = TRUE;
-		if(ptMng->pu8VRAM) {
-			bCalc = FALSE;
-			for(i16DY = ptMng->u16WorkSrcY - ptMng->u8WorkSize / 2; i16DY < ptMng->u16WorkSrcY + ptMng->u8WorkSize / 2 + 1; i16DY++) {
-				if(0 <= i16DY && i16DY <= ptMng->u16Height) {
-					if(ptMng->pu8Dirty[i16DY]) {
-						bCalc = TRUE;
-						break;
-					}
-				}
-			}
-			if(bCalc) {
-				for(i16DY = ptMng->u16WorkSrcY - ptMng->u8WorkSize / 2; i16DY < ptMng->u16WorkSrcY + ptMng->u8WorkSize / 2 + 1; i16DY++) {
-					if(0 <= i16DY && i16DY <= SURFACE_HEIGHT) {
-						ptMng->pu8DirtyOrg[i16DY] = 1;
-					}
-				}
-			}
+static void VideoFilter_Smooth(VF_Mng_t* ptMng, const VFE_Smooth_t* smooth)
+{
+	const BOOL hsv = smooth->tBase.u32Type == VFE_TYPE_HSVSMOOTH;
+	const int limits[] = {
+		(int)MIN(smooth->u32Diff[0], hsv ? 180u : 128u),
+		(int)MIN(smooth->u32Diff[1], 128),
+		(int)MIN(smooth->u32Diff[2], 128)
+	};
+	const unsigned pixels = ptMng->u16Width * ptMng->u16Height;
+	const VF_Dot_t* src = &ptMng->ptBuffer[ptMng->bBufferMain * pixels];
+	VF_Dot_t* dest = &ptMng->ptBuffer[!ptMng->bBufferMain * pixels];
+	uint16_t x, y;
+
+	PrepareSamples(ptMng, smooth);
+	ptMng->bWorkHSV = hsv;
+	for(y = 0; y < ptMng->u16Height; y++) {
+		const unsigned row = y * ptMng->u16Width;
+		if(!NeedsSmoothing(ptMng, y)) {
+			continue;
 		}
-		if(bCalc) {
-			ptYDest = &ptDest[ptMng->u16WorkSrcY * ptMng->u16Width];
-			ptMng->u16WorkSrcX = 0;
-			FetchWork(hMng);
-			for(; ptMng->u16WorkSrcX < ptMng->u16Width; ptMng->u16WorkSrcX++) {
-				u32AllR = u32AllG = u32AllB = 0;
-				u32SampleCount = 0;
-				for(u8SampleY = 0; u8SampleY < u8UseSample; u8SampleY++) {
-					ptCalcSample = &ptMng->ptCalcSample[u8SampleY * u8UseSample];
-					for(u8SampleX = 0; u8SampleX < u8UseSample; u8SampleX++) {
-						ptD = &ptMng->ptWork[ptCalcSample->u32Y * ptMng->u8WorkSize + ptCalcSample->u32X];
-						if(ptC->u32RGB == ptD->u32RGB) {
-							u32AllR += ptC->tRGB.u8R;
-							u32AllG += ptC->tRGB.u8G;
-							u32AllB += ptC->tRGB.u8B;
-							u32SampleCount++;
-						} else if(ptD->u32RGB != VF_COLOR_OUTOFRANGE) {
-							i16DR = ptD->tRGB.u8R - ptC->tRGB.u8R;
-							i16DG = ptD->tRGB.u8G - ptC->tRGB.u8G;
-							i16DB = ptD->tRGB.u8B - ptC->tRGB.u8B;
-							bCalc = TRUE;
-							if(bCalc) {
-								if(i16DR < -1 * u8UseRDiff || u8UseRDiff < i16DR) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								if(i16DG < -1 * u8UseGDiff || u8UseGDiff < i16DG) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								if(i16DB < -1 * u8UseBDiff || u8UseBDiff < i16DB) {
-									bCalc = FALSE;
-								}
-							}
-							if(bCalc) {
-								u32AllR += ptC->tRGB.u8R + (i16DR * ptCalcSample->u8Weight) / 255;
-								u32AllG += ptC->tRGB.u8G + (i16DG * ptCalcSample->u8Weight) / 255;
-								u32AllB += ptC->tRGB.u8B + (i16DB * ptCalcSample->u8Weight) / 255;
-								u32SampleCount++;
-							}
-						}
-						ptCalcSample++;
-					}
-				}
-				ptYDest->tRGB.u8R = u32AllR / u32SampleCount;
-				ptYDest->tRGB.u8G = u32AllG / u32SampleCount;
-				ptYDest->tRGB.u8B = u32AllB / u32SampleCount;
-				ptYDest++;
-				WorkRight(hMng);
-			}
+		ptMng->u16WorkSrcY = y;
+		ptMng->u16WorkSrcX = 0;
+		FetchWork(ptMng);
+		for(x = 0; x < ptMng->u16Width; x++) {
+			const uint32_t original = ptMng->pu8VRAM ? m_atPalette[ptMng->pu8VRAM[y * SURFACE_WIDTH + x]].u32RGB : src[row + x].u32RGB;
+			dest[row + x].u32RGB = SmoothPixel(ptMng, limits, original);
+			ptMng->u16WorkSrcX = x;
+			WorkRight(ptMng);
 		}
 	}
 }
 
 void VideoFilter_Calc(h_VideoFilterMng hMng) {
 	VF_Mng_t* ptMng = (VF_Mng_t*)hMng;
-	VF_Profile_t* ptProfile;
-	VFE_t* ptFilter;
-	uint8_t i;
+	const VF_Profile_t* profile;
+	const VFE_t* active[VF_FILTER_COUNT];
+	unsigned count = 0;
+	unsigned i;
 
 	if(!hMng) {
 		return;
 	}
 
-	if(ptMng->u8ProfileNo != ptMng->u8SetProfileNo) {
-		memset(ptMng->pu8Dirty, 1, ptMng->u16Height);
-		if(ptMng->pu8VRAM) {
-			memset(ptMng->pu8DirtyOrg, 1, SURFACE_HEIGHT);
+	profile = &ptMng->atProfile[ptMng->u8SetProfileNo];
+	if(ptMng->bEnable) {
+		for(i = 0; i <= profile->u8OutputNo && i < profile->u8FilterCount; i++) {
+			const VFE_t* filter = &profile->atFilters[i];
+			const uint32_t type = filter->tBase.u32Type;
+			if(!filter->tBase.bEnable || type == VFE_TYPE_THRU || type >= VFE_TYPE_END) {
+				continue;
+			}
+			if((type == VFE_TYPE_HSVSMOOTH || type == VFE_TYPE_RGBSMOOTH) &&
+				(filter->tSmooth.u32Sample <= 1 || ptMng->u8MaxSample <= 1)) {
+				continue;
+			}
+			active[count++] = filter;
 		}
-		ptMng->u8ProfileNo = ptMng->u8SetProfileNo;
 	}
 
-	if(ptMng->bEnable && ptMng->atProfile[ptMng->u8ProfileNo].atFilters[0].tBase.bEnable) {
-		ptProfile = &ptMng->atProfile[ptMng->u8ProfileNo];
-		for(i = 0; i <= ptProfile->u8OutputNo && i < ptProfile->u8FilterCount; i++) {
-			ptFilter = &ptProfile->atFilters[i];
-			if(ptFilter->tBase.bEnable) {
-				switch (ptFilter->tBase.tType) {
-				case VFE_TYPE_NP:
-					VideoFilter_NP(hMng);
-					break;
-				case VFE_TYPE_DDOWN:
-					VideoFilter_DDown(
-						hMng,
-						(uint8_t) ptFilter->tDDown.u32DDown
-					);
-					break;
-				case VFE_TYPE_GREY:
-					VideoFilter_Grey(
-						hMng,
-						(uint8_t) ptFilter->tGrey.u32Bit,
-						(uint8_t) ptFilter->tGrey.u32H,
-						(uint8_t) ptFilter->tGrey.u32S,
-						(uint8_t) ptFilter->tGrey.u32V
-					);
-					break;
-				case VFE_TYPE_GAMMA:
-					VideoFilter_Gamma(
-						hMng,
-						(uint8_t) ptFilter->tGamma.u32Gamma
-					);
-					break;
-				case VFE_TYPE_ROTATEH:
-					VideoFilter_RotateH(
-						hMng,
-						(uint16_t) ptFilter->tRotateH.u32RotateH
-					);
-					break;
-				case VFE_TYPE_HSVSMOOTH:
-					VideoFilter_HSVSmooth(
-						hMng,
-						(uint8_t) ptFilter->tHSVSmooth.u32Radius,
-						(uint8_t) ptFilter->tHSVSmooth.u32Sample,
-						(uint8_t) ptFilter->tHSVSmooth.u32HDiff,
-						(uint8_t) ptFilter->tHSVSmooth.u32SDiff,
-						(uint8_t) ptFilter->tHSVSmooth.u32VDiff,
-						(uint8_t) ptFilter->tHSVSmooth.u32WType
-					);
-					break;
-				case VFE_TYPE_RGBSMOOTH:
-					VideoFilter_RGBSmooth(
-						hMng,
-						(uint8_t) ptFilter->tRGBSmooth.u32Radius,
-						(uint8_t) ptFilter->tRGBSmooth.u32Sample,
-						(uint8_t) ptFilter->tRGBSmooth.u32RDiff,
-						(uint8_t) ptFilter->tRGBSmooth.u32GDiff,
-						(uint8_t) ptFilter->tRGBSmooth.u32BDiff,
-						(uint8_t) ptFilter->tRGBSmooth.u32WType
-					);
-					break;
-				default:
-					break;
-				}
-				ptMng->pu8VRAM = NULL;
-			}
+	/* Chained filters reuse both buffers, so intermediate rows cannot be cached. */
+	if(ptMng->bNeedsRedraw || ptMng->u8ProfileNo != ptMng->u8SetProfileNo || count > 1) {
+		memset(ptMng->pu8Dirty, 1, ptMng->u16Height);
+		if(ptMng->pu8VRAM) {
+			memset(ptMng->pu8DirtyOrg, 1, ptMng->u16Height);
 		}
-	} else {
+		ptMng->u8ProfileNo = ptMng->u8SetProfileNo;
+		ptMng->bNeedsRedraw = FALSE;
+	}
+
+	if(!count) {
 		if(ptMng->pu8VRAM) {
 			VideoFilter_Thru98(hMng);
 		}
 		ptMng->bBufferMain ^= 1;
+		ptMng->pu8VRAM = NULL;
+		return;
+	}
+
+	for(i = 0; i < count; i++) {
+		const VFE_t* filter = active[i];
+		if(i) {
+			ptMng->bBufferMain ^= 1;
+		}
+		switch(filter->tBase.u32Type) {
+			case VFE_TYPE_NP:
+				VideoFilter_NP(hMng);
+				break;
+			case VFE_TYPE_DDOWN:
+				VideoFilter_DDown(hMng, filter->tDDown.u32DDown);
+				break;
+			case VFE_TYPE_GREY:
+				VideoFilter_Grey(ptMng, &filter->tGrey);
+				break;
+			case VFE_TYPE_GAMMA:
+				VideoFilter_Gamma(hMng, (uint8_t)MIN(filter->tGamma.u32Gamma, 255));
+				break;
+			case VFE_TYPE_ROTATEH:
+				VideoFilter_RotateH(hMng, (uint16_t)(filter->tRotateH.u32RotateH % 360));
+				break;
+			case VFE_TYPE_HSVSMOOTH:
+			case VFE_TYPE_RGBSMOOTH:
+				VideoFilter_Smooth(ptMng, &filter->tSmooth);
+				break;
+			default:
+				break;
+		}
 		ptMng->pu8VRAM = NULL;
 	}
 }

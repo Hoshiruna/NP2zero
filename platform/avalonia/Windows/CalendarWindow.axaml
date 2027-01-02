@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.CalendarWindow" x:ClassModifier="Internal"
+        Title="Calendar" WindowStartupLocation="CenterOwner"
+        Width="380" SizeToContent="Height" CanResize="False"
+        Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+  </Window.Styles>
+  <StackPanel>
+    <Border Background="White" Padding="16,12,16,14">
+      <StackPanel Spacing="5">
+        <RadioButton x:Name="HostClock" GroupName="ClockSource" Content="Use the computer’s local time" />
+        <RadioButton x:Name="VirtualClock" GroupName="ClockSource" Content="Use a virtual calendar" />
+        <Grid Classes="fields" Margin="20,0,0,5" ColumnDefinitions="115,90,*" RowDefinitions="Auto,Auto"
+              IsEnabled="{Binding IsChecked, ElementName=VirtualClock}">
+          <TextBlock Text="Date" />
+          <TextBlock Grid.Column="1" Text="Time" />
+          <TextBox Grid.Row="1" x:Name="DateField" MaxLength="10" AutomationProperties.Name="Date (YYYY-MM-DD)" />
+          <TextBox Grid.Row="1" Grid.Column="1" x:Name="TimeField" MaxLength="8" AutomationProperties.Name="Time (HH:mm:ss)" />
+          <Button Grid.Row="1" Grid.Column="2" HorizontalAlignment="Stretch" Content="Set to now" Click="OnNow" />
+        </Grid>
+        <TextBlock Classes="note" Text="Use YYYY-MM-DD and 24-hour time (HH:mm:ss). The PC-98 supports years 1980–2079." />
+        <SelectableTextBlock x:Name="ErrorText" Classes="issue" IsVisible="False" />
+      </StackPanel>
+    </Border>
+    <Border BorderBrush="#B6B6B6" BorderThickness="0,1,0,0" Padding="7,5">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+        <Button Content="OK" IsDefault="True" Click="OnApply" />
+        <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

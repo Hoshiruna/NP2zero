@@ -97,13 +97,13 @@ BRESULT sound_recstart(const OEMCHAR *lpFilename)
 /**
  * Stops recording
  */
-void sound_recstop(void)
+BRESULT sound_recstop(void)
 {
 	WAVEFILEH rec;
 
 	rec = sndstream.rec;
 	sndstream.rec = NULL;
-	wavefile_close(rec);
+	return wavefile_close(rec);
 }
 
 /**
@@ -196,6 +196,7 @@ BRESULT sound_create(UINT rate, UINT ms) {
 	}
 	soundmng_reset();
 
+	ZeroMemory(&soundcfg, sizeof(soundcfg));
 	soundcfg.rate = rate;
 
 	sndstream.buffer = (SINT32 *)_MALLOC(samples * 2 * sizeof(SINT32), "stream");
@@ -237,41 +238,35 @@ void sound_destroy(void) {
 	}
 }
 
+static UINT32 current_clock(void)
+{
+	return CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK;
+}
+
 void sound_reset(void) {
 
 	if (sndstream.buffer) {
 		soundmng_reset();
 		streamreset();
-		soundcfg.lastclock = CPU_CLOCK;
+		soundcfg.lastclock = current_clock();
+		soundcfg.fraction = 0;
 		beep_eventreset();
 	}
 }
 
-void sound_changeclock(void) {
-
-	UINT32	clk;
-	UINT	hz;
-	UINT	hzmax;
-
-	if (sndstream.buffer == NULL) {
+void sound_changeclock(void)
+{
+	if(!sndstream.buffer) {
 		return;
 	}
-
-	// とりあえず 25で割り切れる。
-	clk = pccore.realclock / 25;
-	hz = soundcfg.rate / 25;
-
-	// で、クロック数に合せて調整。(64bit演算しろよな的)
-	hzmax = (1 << (32 - 8)) / (clk >> 8);
-	while(hzmax < hz) {
-		clk = (clk + 1) >> 1;
-		hz = (hz + 1) >> 1;
+	const UINT32 oldclock = soundcfg.clockbase;
+	if(oldclock) {
+		const UINT64 scaled = (UINT64)soundcfg.fraction * pccore.realclock;
+		soundcfg.fraction = (UINT32)((scaled + oldclock / 2) / oldclock);
 	}
-	TRACEOUT(("hzbase/clockbase = %d/%d", hz, clk));
-	soundcfg.hzbase = hz;
-	soundcfg.clockbase = clk;
-	soundcfg.minclock = 2 * clk / hz;
-	soundcfg.lastclock = CPU_CLOCK;
+	soundcfg.clockbase = pccore.realclock;
+	soundcfg.minclock = (UINT32)(2ULL * pccore.realclock / soundcfg.rate);
+	soundcfg.lastclock = current_clock();
 }
 
 void sound_streamregist(void *hdl, SOUNDCB cbfn) {
@@ -289,31 +284,24 @@ void sound_streamregist(void *hdl, SOUNDCB cbfn) {
 
 // ----
 
-void sound_sync(void)
+static void sync_stream(UINT32 minclock)
 {
-
-	UINT32	length;
-	UINT remaining;
-
-	if (sndstream.buffer == NULL || !soundcfg.clockbase) {
+	if(!sndstream.buffer || !soundcfg.clockbase) {
 		return;
 	}
-
-	length = CPU_CLOCK + CPU_BASECLOCK - CPU_REMCLOCK - soundcfg.lastclock;
-	if (length < soundcfg.minclock)
-	{
+	const UINT32 now = current_clock();
+	const UINT32 elapsed = now - soundcfg.lastclock;
+	if(elapsed < minclock) {
 		return;
 	}
-	length = (length * soundcfg.hzbase) / soundcfg.clockbase;
-	if (length == 0)
-	{
-		return;
-	}
+	/* Carry the remainder across syncs, including a partial sample at a clock change. */
+	const UINT64 scaled = (UINT64)elapsed * soundcfg.rate + soundcfg.fraction;
+	UINT remaining = (UINT)(scaled / soundcfg.clockbase);
+	const UINT32 fraction = (UINT32)(scaled % soundcfg.clockbase);
 
 	/* Only the emulation thread advances chip time. Submit complete blocks,
 	   including when a single sync spans more than one output block. */
 	SNDCSEC_ENTER;
-	remaining = length;
 	while (remaining) {
 		UINT count = MIN(remaining, sndstream.remain);
 #if defined(SUPPORT_WAVEREC)
@@ -329,7 +317,18 @@ void sound_sync(void)
 		}
 		remaining -= count;
 	}
-	soundcfg.lastclock += length * soundcfg.clockbase / soundcfg.hzbase;
+	soundcfg.lastclock = now;
+	soundcfg.fraction = fraction;
 	beep_eventreset();
 	SNDCSEC_LEAVE;
+}
+
+void sound_sync(void)
+{
+	sync_stream(soundcfg.minclock);
+}
+
+void sound_sync_before_clock_change(void)
+{
+	sync_stream(0);
 }

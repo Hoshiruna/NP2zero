@@ -56,8 +56,7 @@ void diskdrv_setsxsi(REG8 drv, const OEMCHAR *fname)
 	else
 	{
 		/* SCSI */
-		if (num < SCSIHDD_MAX)
-		{
+		if(num < NELEMENTS(np2cfg.scsihdd)) {
 			p = np2cfg.scsihdd[num];
 			leng = NELEMENTS(np2cfg.scsihdd[0]);
 		}
@@ -107,8 +106,7 @@ const OEMCHAR *diskdrv_getsxsi(REG8 drv)
 	else
 	{
 		/* SCSI */
-		if (num < SCSIHDD_MAX)
-		{
+		if(num < NELEMENTS(np2cfg.scsihdd)) {
 			return np2cfg.scsihdd[num];
 		}
 	}
@@ -191,8 +189,8 @@ void diskdrv_hddbind(void)
 	}
 #endif
 #if defined(SUPPORT_SCSI)
-	for (drv = 0x20; drv < 0x20 + SCSIHDD_MAX; drv++)
-	{
+	/* Only configured targets have image paths. The bus has more IDs. */
+	for(drv = SXSIDRV_SCSI; drv < SXSIDRV_SCSI + NELEMENTS(np2cfg.scsihdd); drv++) {
 		sxsi_setdevtype(drv, SXSIDEV_HDD);
 		if (sxsi_devopen(drv, np2cfg.scsihdd[drv & 0x0f]) != SUCCESS)
 		{

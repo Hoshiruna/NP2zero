@@ -442,6 +442,7 @@ extern	PCCORE	pccore;
 extern	PCSTAT	pcstat;
 extern	UINT8	soundrenewal;
 extern	UINT	drawcount;
+extern UINT64 executed_cycles;
 #if defined(SUPPORT_FMGEN)
 extern	UINT8	enable_fmgen;
 #endif	/* SUPPORT_FMGEN */
@@ -466,6 +467,8 @@ void pccore_term(void);
 void pccore_reset(void);
 void pccore_restart(void);
 void pccore_setdefault(void);
+/* Change on the emulation thread. Zero restores the configured multiplier. */
+void pccore_set_multiplier(UINT multiple);
 void pccore_exec(BOOL draw);
 
 void pccore_postevent(UINT32 event);

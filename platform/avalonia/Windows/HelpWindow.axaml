@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NP2.Desktop.HelpWindow" Title="NP2zero Help"
+        WindowStartupLocation="CenterOwner" Width="490" Height="420"
+        MinWidth="340" MinHeight="240" Background="#EFEFEF" Foreground="#151515" FontSize="12">
+  <Window.Styles>
+    <StyleInclude Source="/Windows/SettingsStyles.axaml" />
+    <Style Selector="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="*,Auto">
+    <Border Classes="page">
+      <ScrollViewer>
+        <StackPanel Classes="options">
+          <TextBlock Classes="section" Text="Menu and mouse" />
+          <TextBlock Text="Press F11 to open or close the menu. Middle-click the display to capture or release the mouse." />
+          <TextBlock Text="F12 toggles mouse capture by default. Change its action under Configure... > Keyboard. F11 releases intercepted shortcuts while the menu is open." />
+          <TextBlock Text="Other > Shortcut key lets you enable Alt+Enter for fullscreen and Alt+F4 to quit." />
+          <TextBlock Classes="section" Text="Window and background" />
+          <TextBlock Text="Choose a scale under Screen > Window size. To remember it, open Configure... > Screen > Display and enable Remember window size." />
+          <TextBlock Text="On Windows, Display also controls resizing, position memory and snapping. If the menu is hidden, press F11 and choose Screen > Window options > Standard to restore the frame." />
+          <TextBlock Text="Under Other, turn off Run in background to pause when switching applications, or turn off Background sound to keep running silently." />
+          <TextBlock Text="Under Configure... > Screen, use Timing to set the frame interval and Filters to choose a video filter profile. Save to apply the changes." />
+          <TextBlock Classes="section" Text="Auxiliary windows" />
+          <TextBlock Text="Under Other, use Soft keyboard to press PC-98 keys, Key display to monitor FM or MIDI output, and Tool window to switch floppy images and see disk activity." />
+          <TextBlock Text="On IA-32, Other > Memory map shows the first 16 MiB of physical memory in 4 KiB blocks." />
+          <TextBlock Text="Each configuration remembers window positions and recent images for each drive. In the tool window, choose Skin > Open skin... to load a Win32 skin or Skin > Default to restore the standard layout." />
+          <TextBlock Classes="section" Text="Clipboard" />
+          <TextBlock Text="Actions > Copy Text V-RAM copies the 80 × 25 text layer. Copy PC-98 Screen and Copy WAB Screen each copy the last image drawn by that display. Use Paste Clipboard Text to type into the guest." />
+          <TextBlock Classes="section" Text="Boot from a disk image" />
+          <TextBlock Text="Open a floppy image from FDD1 or select a hard disk under Harddisk. Choose Emulate > Reset to restart the PC-98 with the selected disks." />
+          <TextBlock Text="Enable Other > Allow drag and drop to mount local images. Hold Shift while dropping to reset after mounting." />
+          <TextBlock Text="Enable List nearby images under Configure... > System to find disks in the same folder from the FDD menu." />
+          <TextBlock Text="At startup, use -f for fullscreen and -i followed by a configuration path. A restored session keeps its own disks." />
+          <TextBlock Classes="section" Text="Buttons and startup" />
+          <TextBlock Text="Use Configure... > Joystick to swap buttons 1 and 2 or repeat button presses. For repeated clicks, open Configure... > Mouse." />
+          <TextBlock Text="Under Configure... > System, you can run startup tests (ITF) or speed up the memory test. Both settings take effect on the next reset." />
+          <TextBlock Classes="section" Text="Save and resume" />
+          <TextBlock Text="If the title says [Read-only], choose Emulate > Save VM config... and a new name to keep your edits. Reload the copy to apply hardware changes." />
+          <TextBlock Text="In Emulate > Configure... > System, enable the State menu to save or load slots 0–9. Save on exit uses a separate file. Keep the disk images too: states do not back them up." />
+          <TextBlock Classes="section" Text="Print from the PC-98" />
+          <TextBlock Text="Enable Capture printer output under Configure... > Ports, then reload the configuration. When printing finishes, choose Actions > Finish current print job... to save the raw data or render a PDF." />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <Button Grid.Row="1" Content="Close" HorizontalAlignment="Right" Margin="7,5"
+            IsDefault="True" IsCancel="True" Click="OnClose" />
+  </Grid>
+</Window>
